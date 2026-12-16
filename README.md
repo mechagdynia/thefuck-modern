@@ -1,3 +1,13 @@
+<p align="center">
+  <a href="https://github.com/mechagdynia/thefuck-modern">
+    <img src="assets/banner.svg" alt="thefuck-modern — Deterministic + AI-assisted command correction with hardened MCP & safety guardrails" width="100%">
+  </a>
+</p>
+
+<p align="center">
+  <img src="assets/icon-256.png" alt="thefuck-modern logo" width="96">
+</p>
+
 # thefuck-modern [![Version][version-badge]][version-link] [![Tests][workflow-badge]][workflow-link] [![Security][security-badge]][security-link] [![MIT License][license-badge]](LICENSE.md)
 
 **thefuck-modern** is a modernized, security-hardened fork of
@@ -113,11 +123,12 @@ Reading package lists... Done
 9. [Experimental instant mode](#experimental-instant-mode)
 10. [AI fallback](#ai-fallback)
 11. [MCP server for AI agents](#mcp-server-for-ai-agents)
-12. [Resolved upstream issues](#resolved-upstream-issues)
-13. [Security](#security)
-14. [Verified benchmarks vs. competing tools](#verified-benchmarks-vs-competing-tools)
-15. [Developing](#developing)
-16. [License](#license-mit)
+12. [MCP server deep-dive](#mcp-server-deep-dive)
+13. [Resolved upstream issues](#resolved-upstream-issues)
+14. [Security](#security)
+15. [Verified benchmarks vs. competing tools](#verified-benchmarks-vs-competing-tools)
+16. [Developing](#developing)
+17. [License](#license-mit)
 
 ## Quickstart
 
@@ -626,40 +637,50 @@ a single line only — ideal for small local models on 4-6 GB VRAM.
 
 `thefuck-modern` ships a lightweight stdio MCP server (`thefuck-mcp`,
 built on [FastMCP](https://gofastmcp.com/)) that exposes the rule engine
-as tools for AI coding agents, optimized for token efficiency:
+as tools for AI coding agents, optimized for token efficiency.
+
+A full protocol/tool reference with request/response JSON examples lives
+in **[docs/MCP_SERVER.md](docs/MCP_SERVER.md)**.
+
+### Install and run
+
+With pip (or `pip install 'thefuck-modern[all]'` for every extra):
 
 ```bash
 pip install 'thefuck-modern[mcp]'
 thefuck-mcp
 ```
 
-Tools:
+With uvx (no persistent install):
 
-- `fix_shell_command(command, output, exit_code=None)` — returns the best
-  corrected command (plus up to 3 alternatives) as structured JSON objects:
-  `{command, rule, priority, is_destructive, risk_reason}`;
-- `check_known_patterns(command, output)` — reports which deterministic
-  rules would fire for a failed command;
-- `explain_failure(command, output)` — deterministic diagnosis naming the
-  rule that fired and the error fragment it reacted to; abstains (rather
-  than inventing an explanation) when nothing matches.
+```bash
+uvx --from 'thefuck-modern[mcp]' thefuck-mcp
+```
 
-All tools are annotated read-only (`readOnlyHint`, `openWorldHint: false`)
-and accept an optional `exit_code` for standard failure context.
+With Docker (stdio transport, no Python needed on the host):
 
-**No re-execution guarantee:** the tools NEVER run the failed command on
-the host. The AI agent passes the command's error output (`output`)
-directly as a tool argument, and the server only performs in-process rule
-matching — solving legacy *thefuck*'s #1 pain point (accidental command
-re-execution). This is enforced by construction and verified by tests.
+```bash
+docker build -t thefuck-modern:local .
+docker run -i --rm thefuck-modern:local
+```
 
-**Safety metadata:** every suggestion carries an `is_destructive` verdict
-and `risk_reason` from the wrapper-aware classifier in
-[`thefuck/safety.py`](thefuck/safety.py), so the calling agent can require
-human review before running anything dangerous. Rule discovery is cached
-per process for fast warm calls.
+Docker vs. native: the native `pip`/`uvx` installs start faster (~0.5 s
+cold) and can read your local thefuck settings; the Docker image is fully
+reproducible, needs nothing installed on the host and is the recommended
+option for agents running in locked-down environments. All three run the
+identical rule engine and expose identical tools.
 
-Example MCP client config (e.g. Claude Desktop / any MCP-capable agent):
+### MCP client configuration
+
+Claude Code:
+
+```bash
+claude mcp add thefuck -- thefuck-mcp
+# or without a persistent install:
+claude mcp add thefuck -- uvx --from 'thefuck-modern[mcp]' thefuck-mcp
+```
+
+Claude Desktop / Cursor / Zoo Code (`mcpServers` JSON — pick one):
 
 ```json
 {
@@ -670,6 +691,106 @@ Example MCP client config (e.g. Claude Desktop / any MCP-capable agent):
   }
 }
 ```
+
+```json
+{
+  "mcpServers": {
+    "thefuck": {
+      "command": "uvx",
+      "args": ["--from", "thefuck-modern[mcp]", "thefuck-mcp"]
+    }
+  }
+}
+```
+
+```json
+{
+  "mcpServers": {
+    "thefuck": {
+      "command": "docker",
+      "args": ["run", "-i", "--rm", "thefuck-modern:local"]
+    }
+  }
+}
+```
+
+##### [Back to Contents](#contents)
+
+## MCP server deep-dive
+
+### Tools
+
+All three tools are annotated **read-only**
+(`readOnlyHint: true`, `openWorldHint: false`) and never execute anything —
+they only perform in-process rule matching on the strings they are given.
+Inputs are length-capped (`command` 4 000 chars, `output` 8 000 chars) and
+stripped of ANSI escape sequences. Full schemas and JSON examples:
+[docs/MCP_SERVER.md](docs/MCP_SERVER.md).
+
+- **`fix_shell_command(command, output='', exit_code=None)`** — returns the
+  best corrected command plus up to 3 alternatives, each a structured
+  object `{command, rule, priority, is_destructive, risk_reason}`.
+- **`check_known_patterns(command, output='')`** — reports which
+  deterministic rules would fire for a failed command (cheap pre-flight
+  check).
+- **`explain_failure(command, output='')`** — deterministic diagnosis:
+  names the rule that fired and the error fragment it reacted to; abstains
+  rather than inventing an explanation when nothing matches.
+
+### Safety architecture
+
+- **Fail-closed input validation** —
+  [`thefuck/validation.py`](thefuck/validation.py) enforces strict
+  allowlists (`is_safe_ref`, `is_safe_option`, `is_safe_path`) on every
+  token extracted from potentially hostile command output (branch names,
+  remotes, package names, paths). Any token containing shell
+  metacharacters suppresses the suggestion entirely, so poisoned output
+  like `git push origin main;touch PWNED` can never smuggle a payload
+  into a suggested command.
+- **Wrapper-aware destructive classification** —
+  [`thefuck/safety.py`](thefuck/safety.py) unwraps `sudo`/`env`/`timeout`/
+  `xargs`/... prefixes (including value-consuming options like
+  `sudo -u root`) and flags destructive corrections (`rm -rf /`,
+  `mkfs`, `dd of=/dev/...`, system-path redirects, ...). The CLI refuses
+  to auto-accept (`-y`/`--yeah`) destructive suggestions unless
+  `--force-destructive` is passed; MCP suggestions carry
+  `is_destructive`/`risk_reason` metadata instead.
+- **No re-execution guarantee** — the MCP tools never spawn the failed
+  command; this is enforced by construction and verified by tests
+  (`tests/test_mcp_server.py::TestNoReExecutionGuarantee`).
+- **Typo ranking for mistyped commands** — when no binary matches
+  (`gti`), the `no_command` rule ranks executables by character-multiset
+  similarity of transposition typos, so `gti` → `git` even when `tic` is
+  alphabetically/lexically closer.
+- **Rule cache** — rule discovery is memoized per process
+  ([`thefuck/corrector.py`](thefuck/corrector.py)), cutting warm MCP call
+  latency ~4× (11.9 ms → 3.0 ms p50, measured).
+
+### AI fallback
+
+Optional, stdlib-only, lowest priority (100000 — deterministic rules
+always win):
+
+```bash
+export TF_AI_FALLBACK=http://localhost:8080/v1/chat/completions
+export TF_AI_API_BASE=http://localhost:8080   # optional; overrides the URL-derived base
+export TF_AI_MODEL=qwen2.5-coder:7b           # optional; empty = server default
+export TF_AI_API_KEY=***        # optional bearer token
+export TF_AI_TIMEOUT=10                        # seconds
+```
+
+Ollama example:
+
+```bash
+ollama serve &  # exposes an OpenAI-compatible endpoint
+export TF_AI_FALLBACK=http://localhost:11434/v1/chat/completions
+export TF_AI_MODEL=qwen2.5-coder:7b
+fuck  # falls back to the local model when no rule matched
+```
+
+Only `http(s)` endpoints are accepted (`file://`, `gopher://`, ... are
+rejected — SSRF mitigation). Any network error degrades silently to
+"no correction".
 
 ##### [Back to Contents](#contents)
 

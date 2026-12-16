@@ -46,6 +46,10 @@ def no_cache(monkeypatch):
     # rule discovery stays fully isolated per test case.
     from thefuck import corrector
     corrector.invalidate_rules_cache()
+    # `@memoize` caches per instance (e.g. `Generic.get_history`); a cache
+    # entry computed under one test's mocks (fuzz campaign, history mocks)
+    # would leak into later tests, so disable memoize for full isolation.
+    monkeypatch.setattr('thefuck.utils.memoize.disabled', True)
     yield
     corrector.invalidate_rules_cache()
 

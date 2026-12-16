@@ -21,7 +21,10 @@ def test_default_settings(settings, override, old, new):
     assert settings == new
 
 
-def test_memoize():
+def test_memoize(monkeypatch):
+    # The autouse `no_cache` fixture disables memoize for test isolation;
+    # this test verifies the caching behavior itself, so re-enable it here.
+    monkeypatch.setattr('thefuck.utils.memoize.disabled', False)
     fn = Mock(__name__='fn')
     memoized = memoize(fn)
     memoized()
