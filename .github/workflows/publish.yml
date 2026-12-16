@@ -1,48 +1,25 @@
+# Deprecated: publishing is handled by release.yml (tag-triggered), which runs
+# the full test matrix (Python 3.10-3.14) before building and publishing.
+#
+# This workflow used to trigger on `release: published`, but creating a GitHub
+# Release for an already-published tag caused a duplicate publish attempt that
+# failed PyPI's trusted-publisher check (the PyPI trusted publisher is
+# registered for release.yml, not this file). Kept as a no-op placeholder so
+# the release: published event is silently consumed.
 name: Publish to PyPI
 
 on:
   release:
     types: [published]
 
-jobs:
-  build:
-    name: Build distribution
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Install uv
-        run: python -m pip install uv
-      - name: Build wheel and sdist
-        run: |
-          uv venv
-          uv pip install build
-          uv run python -m build
-      - name: Check distribution
-        run: |
-          uv pip install twine
-          uv run twine check dist/*
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: dist
-          path: dist/
+permissions: {}
 
-  publish:
-    name: Publish to PyPI
-    needs: build
+jobs:
+  noop:
+    name: No-op (see release.yml)
     runs-on: ubuntu-latest
-    environment: release
-    permissions:
-      id-token: write  # IMPORTANT: mandatory for trusted publishing (OIDC)
     steps:
-      - name: Download artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: dist
-          path: dist/
-      - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+      - name: Explain
+        run: |
+          echo "Publishing is handled by .github/workflows/release.yml"
+          echo "(triggered by pushing the v* tag). No action needed here."
