@@ -28,7 +28,9 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
       - name: Run test suite
-        run: python -m pytest -q -m "not functional"
+        # Functional tests require the optional pytest-docker-pexpect stack
+        # and a real Docker daemon; they run separately (see test.yml image).
+        run: python -m pytest -q --ignore=tests/functional
       - name: Lint
         run: python -m ruff check thefuck tests
 
