@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="thefuck-modern logo: retro terminal prompt with MCP node accent">
+  <!-- thefuck-modern icon: retro terminal window + ">_" prompt + MCP node accent.
+       Designed to read on both dark and light GitHub themes (mid-tone
+       background, high-contrast foreground). -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1e293b"/>
+      <stop offset="1" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="prompt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4ade80"/>
+      <stop offset="1" stop-color="#22c55e"/>
+    </linearGradient>
+    <linearGradient id="node" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#38bdf8"/>
+      <stop offset="1" stop-color="#818cf8"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Rounded terminal window -->
+  <rect x="16" y="24" width="224" height="208" rx="36" fill="url(#bg)" stroke="#334155" stroke-width="4"/>
+
+  <!-- Title bar with traffic-light dots -->
+  <rect x="16" y="24" width="224" height="52" rx="36" fill="#0b1120"/>
+  <rect x="16" y="52" width="224" height="24" fill="#0b1120"/>
+  <circle cx="52" cy="50" r="8" fill="#f87171"/>
+  <circle cx="80" cy="50" r="8" fill="#fbbf24"/>
+  <circle cx="108" cy="50" r="8" fill="#34d399"/>
+  <line x1="16" y1="76" x2="240" y2="76" stroke="#334155" stroke-width="3"/>
+
+  <!-- Retro prompt ">_" -->
+  <path d="M 56 108 L 96 140 L 56 172" fill="none" stroke="url(#prompt)"
+        stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="112" y="164" width="52" height="14" rx="7" fill="url(#prompt)"/>
+
+  <!-- MCP node accent: hub with three spokes (top-right) -->
+  <g stroke="url(#node)" stroke-width="6" stroke-linecap="round">
+    <line x1="192" y1="132" x2="164" y2="104"/>
+    <line x1="192" y1="132" x2="224" y2="118"/>
+    <line x1="192" y1="132" x2="200" y2="172"/>
+  </g>
+  <circle cx="164" cy="104" r="9" fill="#38bdf8"/>
+  <circle cx="224" cy="118" r="9" fill="#818cf8"/>
+  <circle cx="200" cy="172" r="9" fill="#38bdf8"/>
+  <circle cx="192" cy="132" r="14" fill="#0ea5e9" stroke="#e0f2fe" stroke-width="3"/>
+
+  <!-- Cursor blink hint under prompt -->
+  <rect x="56" y="196" width="108" height="10" rx="5" fill="#475569"/>
+</svg>

@@ -1,3 +1,13 @@
+<p align="center">
+  <a href="https://github.com/mechagdynia/thefuck-modern">
+    <img src="assets/banner.svg" alt="thefuck-modern — Deterministic + AI-assisted command correction with hardened MCP & safety guardrails" width="100%">
+  </a>
+</p>
+
+<p align="center">
+  <img src="assets/icon-256.png" alt="thefuck-modern logo" width="96">
+</p>
+
 # thefuck-modern [![Version][version-badge]][version-link] [![Tests][workflow-badge]][workflow-link] [![Security][security-badge]][security-link] [![MIT License][license-badge]](LICENSE.md)
 
 **thefuck-modern** is a modernized, security-hardened fork of
