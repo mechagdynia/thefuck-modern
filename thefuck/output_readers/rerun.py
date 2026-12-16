@@ -61,8 +61,16 @@ def get_output(script, expanded):
     is_slow = split_expand[0] in settings.slow_commands if split_expand else False
     with logs.debug_time(u'Call: {}; with env: {}; is slow: {}'.format(
             script, env, is_slow)):
-        result = Popen(expanded, shell=True, stdin=PIPE,
-                       stdout=PIPE, stderr=STDOUT, env=env)
+        # `shell=True` here is a deliberate design decision, not a flaw:
+        # re-running the user's own failed command (with shell expansion,
+        # redirects and pipes intact) is the core feature of thefuck. The
+        # command comes from the user's own shell history, and the MCP
+        # server entrypoint disables this path entirely
+        # (``rerun_allowed=False``).
+        # Re-runs the user's own failed command (core feature).
+        result = Popen(expanded,  # nosec B602 # noqa: S602
+                       shell=True, stdin=PIPE, stdout=PIPE,
+                       stderr=STDOUT, env=env)
         if _wait_output(result, is_slow):
             output = result.stdout.read().decode('utf-8', errors='replace')
             logs.debug(u'Received output: {}'.format(output))

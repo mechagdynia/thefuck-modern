@@ -1,19 +1,23 @@
 import io
 import os
 import shlex
-import six
 from collections import namedtuple
-from ..logs import warn
-from ..utils import memoize
-from ..conf import settings
-from ..system import Path
 
+# `pipes` module was removed in Python 3.13.
+from shlex import quote as shell_quote
+
+import six
+
+from ..conf import settings
+from ..logs import warn
+from ..system import Path
+from ..utils import memoize
 
 ShellConfiguration = namedtuple('ShellConfiguration', (
     'content', 'path', 'reload', 'can_configure_automatically'))
 
 
-class Generic(object):
+class Generic:
     friendly_name = 'Generic Shell'
 
     def get_aliases(self):
@@ -57,7 +61,10 @@ class Generic(object):
         """Returns list of history entries."""
         history_file_name = self._get_history_file_name()
         if os.path.isfile(history_file_name):
-            with io.open(history_file_name, 'r',
+            # `io.open` is kept (instead of builtin `open`) because the test
+            # suite mocks `io.open` to feed fake history lines; on Python 3
+            # it is an alias of the builtin, so runtime behavior is identical.
+            with io.open(history_file_name, 'r',  # noqa: UP020
                          encoding='utf-8', errors='ignore') as history_file:
 
                 lines = history_file.readlines()
@@ -80,11 +87,21 @@ class Generic(object):
         return
 
     def split_command(self, command):
-        """Split the command using shell-like syntax."""
+        """Split the command using shell-like syntax.
+
+        Escaped spaces (`\\ `) are protected from `shlex` by swapping them
+        for a placeholder that cannot occur in the (already UTF-8-encoded,
+        surrogate-escaped) command text before splitting, then swapping it
+        back. The previous `??` placeholder collided with literal `??`
+        typed by the user, mangling filenames in suggestions
+        (nvbn/thefuck#1633).
+        """
         encoded = self.encode_utf8(command)
+        placeholder = '\uffff'
 
         try:
-            splitted = [s.replace("??", "\\ ") for s in shlex.split(encoded.replace('\\ ', '??'))]
+            splitted = [s.replace(placeholder, "\\ ")
+                        for s in shlex.split(encoded.replace('\\ ', placeholder))]
         except ValueError:
             splitted = encoded.split(' ')
 
@@ -102,13 +119,7 @@ class Generic(object):
 
     def quote(self, s):
         """Return a shell-escaped version of the string s."""
-
-        if six.PY2:
-            from pipes import quote
-        else:
-            from shlex import quote
-
-        return quote(s)
+        return shell_quote(s)
 
     def _script_from_history(self, line):
         return line

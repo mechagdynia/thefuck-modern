@@ -30,6 +30,7 @@ DEFAULT_PRIORITY = 1000
 
 DEFAULT_SETTINGS = {'rules': DEFAULT_RULES,
                     'exclude_rules': [],
+                    'ai_fallback': None,
                     'wait_command': 3,
                     'require_confirmation': True,
                     'no_colors': False,
@@ -48,6 +49,7 @@ DEFAULT_SETTINGS = {'rules': DEFAULT_RULES,
 
 ENV_TO_ATTR = {'THEFUCK_RULES': 'rules',
                'THEFUCK_EXCLUDE_RULES': 'exclude_rules',
+               'THEFUCK_AI_FALLBACK': 'ai_fallback',
                'THEFUCK_WAIT_COMMAND': 'wait_command',
                'THEFUCK_REQUIRE_CONFIRMATION': 'require_confirmation',
                'THEFUCK_NO_COLORS': 'no_colors',

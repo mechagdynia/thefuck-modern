@@ -71,3 +71,48 @@ def test_organize_commands():
         == [CorrectedCommand('ls'), CorrectedCommand('ls -lh', priority=100),
             CorrectedCommand(u'echo café', priority=200),
             CorrectedCommand('ls -la', priority=9000)]
+
+
+class TestAIFallbackIntegration(object):
+    """Phase 2B: AI fallback is integrated into `get_corrected_commands`."""
+
+    @pytest.fixture
+    def command(self):
+        return Command('git brunch', "git: 'brunch' is not a git command.")
+
+    def test_disabled_by_default(self, mocker, command):
+        mocker.patch('thefuck.corrector.get_rules', return_value=[])
+        ai = mocker.patch('thefuck.corrector.ai_fallback.get_ai_correction')
+        assert list(get_corrected_commands(command)) == []
+        ai.assert_not_called()
+
+    def test_ai_correction_appended_when_enabled(self, mocker, settings,
+                                                  command):
+        settings['ai_fallback'] = 'http://localhost:9999/v1/chat/completions'
+        mocker.patch('thefuck.corrector.get_rules', return_value=[])
+        mocker.patch('thefuck.corrector.ai_fallback.get_ai_correction',
+                     return_value='git branch')
+        commands = list(get_corrected_commands(command))
+        assert [cmd.script for cmd in commands] == ['git branch']
+        assert commands[0].priority == 100000
+
+    def test_rule_wins_over_ai(self, mocker, settings, command):
+        settings['ai_fallback'] = 'http://localhost:9999/v1/chat/completions'
+        rule = Rule(match=lambda _: True,
+                    get_new_command=lambda x: x.script + '-fixed',
+                    priority=100)
+        mocker.patch('thefuck.corrector.get_rules', return_value=[rule])
+        mocker.patch('thefuck.corrector.ai_fallback.get_ai_correction',
+                     return_value='git branch')
+        commands = list(get_corrected_commands(command))
+        # Deterministic rule has better (lower) priority, AI comes last.
+        assert [cmd.script for cmd in commands] == ['git brunch-fixed',
+                                                    'git branch']
+
+    def test_ai_error_does_not_break_correction(self, mocker, settings,
+                                                 command):
+        settings['ai_fallback'] = 'http://localhost:9999/v1/chat/completions'
+        mocker.patch('thefuck.corrector.get_rules', return_value=[])
+        mocker.patch('thefuck.corrector.ai_fallback.get_ai_correction',
+                     side_effect=RuntimeError('boom'))
+        assert list(get_corrected_commands(command)) == []

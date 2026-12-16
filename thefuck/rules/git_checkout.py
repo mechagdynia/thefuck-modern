@@ -1,14 +1,24 @@
 import re
 import subprocess
+
 from thefuck import utils
-from thefuck.utils import replace_argument
-from thefuck.specific.git import git_support
 from thefuck.shells import shell
+from thefuck.specific.git import git_support
+from thefuck.utils import replace_argument
+
+# `match` requires the full quoted-pathspec pattern, not just the trailing
+# phrase: otherwise unrelated output containing "did not match any file(s)
+# known to git" (without the quoted pathspec) would match and crash
+# `get_new_command` below with IndexError. Found by the Phase 7 fuzzing
+# campaign.
+_PATHSPEC_RE = re.compile(
+    r"error: pathspec '([^']*)' "
+    r"did not match any file\(s\) known to git")
 
 
 @git_support
 def match(command):
-    return ('did not match any file(s) known to git' in command.output
+    return (bool(_PATHSPEC_RE.search(command.output))
             and "Did you forget to 'git add'?" not in command.output)
 
 

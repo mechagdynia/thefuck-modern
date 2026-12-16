@@ -26,6 +26,12 @@ class Parser(object):
             const=get_alias(),
             help='[custom-alias-name] prints alias for current shell')
         self._parser.add_argument(
+            '--lazy',
+            action='store_true',
+            help='with --alias: print a lightweight static wrapper so '
+                 'Python is not started at shell startup (recommended: '
+                 'eval $(thefuck --alias --lazy))')
+        self._parser.add_argument(
             '-l', '--shell-logger',
             action='store',
             help='log shell output to the file')

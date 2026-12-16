@@ -23,3 +23,11 @@ def test_not_match(mocker, command):
     (Command('pacman', 'nix-env -iA nixos.pacman'), 'nix-env -iA nixos.pacman && pacman')])
 def test_get_new_command(mocker, command, new_command):
     assert get_new_command(command) == new_command
+
+
+def test_poisoned_output_does_not_match():
+    """Regression test for nvbn/thefuck#1622: names with shell metacharacters
+    in output must not be interpolated into the suggested command."""
+    poisoned = Command('vim', 'nix-env -iA nixos.vim; touch /tmp/pwned')
+    assert not match(poisoned)
+    assert get_new_command(poisoned) is None

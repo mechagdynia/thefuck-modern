@@ -1,6 +1,5 @@
 import array
 import fcntl
-from functools import partial
 import mmap
 import os
 import pty
@@ -8,7 +7,9 @@ import signal
 import sys
 import termios
 import tty
-from .. import logs, const
+from functools import partial
+
+from .. import const, logs
 
 
 def _read(f, fd):
@@ -39,7 +40,10 @@ def _spawn(shell, master_read):
     pid, master_fd = pty.fork()
 
     if pid == pty.CHILD:
-        os.execlp(shell, shell)
+        # The shell comes from $SHELL/the user's own environment, so a
+        # partial path (S606) is expected here: it is exec'd without a
+        # shell on purpose (this is the logging shell itself).
+        os.execlp(shell, shell)  # noqa: S606
 
     try:
         mode = tty.tcgetattr(pty.STDIN_FILENO)
@@ -71,7 +75,14 @@ def shell_logger(output):
         logs.warn("Shell logger doesn't support your platform.")
         sys.exit(1)
 
-    fd = os.open(output, os.O_CREAT | os.O_TRUNC | os.O_RDWR)
+    # Regression test for nvbn/thefuck#1621: create the session transcript
+    # log owner-only (0600) regardless of the process umask; the default
+    # 0777&~umask leaked a world-readable (and executable) session log.
+    fd = os.open(output, os.O_CREAT | os.O_TRUNC | os.O_RDWR, 0o600)
+    try:
+        os.fchmod(fd, 0o600)
+    except OSError:
+        pass
     os.write(fd, b'\x00' * const.LOG_SIZE_IN_BYTES)
     buffer = mmap.mmap(fd, const.LOG_SIZE_IN_BYTES, mmap.MAP_SHARED, mmap.PROT_WRITE)
     return_code = _spawn(os.environ['SHELL'], partial(_read, buffer))

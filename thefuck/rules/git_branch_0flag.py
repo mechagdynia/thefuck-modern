@@ -10,7 +10,10 @@ def first_0flag(script_parts):
 
 @git_support
 def match(command):
-    return command.script_parts[1] == "branch" and first_0flag(command.script_parts)
+    # Phase 7 fuzz finding: `git` alone (single part) crashed here.
+    return (len(command.script_parts) > 1
+            and command.script_parts[1] == "branch"
+            and first_0flag(command.script_parts))
 
 
 @git_support

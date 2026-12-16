@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
 
 import os
+
 import pytest
+
 from thefuck.shells import Bash
 
 
 @pytest.mark.usefixtures('isfile', 'no_memoize', 'no_cache')
-class TestBash(object):
+class TestBash:
     @pytest.fixture
     def shell(self):
         return Bash()
@@ -46,6 +48,18 @@ class TestBash(object):
                                        'l': 'ls -CF',
                                        'la': 'ls -A',
                                        'll': 'ls -alF'}
+
+    # Regression test for nvbn/thefuck#1541: empty or single-character alias
+    # values (from multi-line aliases split across lines) used to raise
+    # IndexError in _parse_alias.
+    @pytest.mark.parametrize('alias, expected', [
+        ('alias empty=', ('empty', '')),
+        ('alias one=\'', ('one', '\'')),
+        ('alias quoted=\'value\'', ('quoted', 'value')),
+        ('alias dquoted="value"', ('dquoted', 'value')),
+    ])
+    def test_parse_alias_edge_cases(self, shell, alias, expected):
+        assert shell._parse_alias(alias) == expected
 
     def test_app_alias(self, shell):
         assert 'fuck () {' in shell.app_alias('fuck')

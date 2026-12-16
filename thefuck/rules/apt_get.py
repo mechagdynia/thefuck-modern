@@ -19,7 +19,12 @@ except ImportError:
 
 
 def _get_executable(command):
+    # Phase 7 fuzz finding: guard against empty script_parts.
+    if not command.script_parts:
+        return None
     if command.script_parts[0] == 'sudo':
+        if len(command.script_parts) < 2:
+            return None
         return command.script_parts[1]
     else:
         return command.script_parts[0]
@@ -38,7 +43,8 @@ def get_package(executable):
 def match(command):
     if 'not found' in command.output or 'not installed' in command.output:
         executable = _get_executable(command)
-        return not which(executable) and get_package(executable)
+        return (bool(executable)
+                and not which(executable) and get_package(executable))
     else:
         return False
 

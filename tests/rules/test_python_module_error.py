@@ -61,3 +61,12 @@ def test_get_new_command(
     script, filename, module_name, corrected_script, module_error_output
 ):
     assert get_new_command(Command(script, module_error_output)) == corrected_script
+
+
+def test_poisoned_output_does_not_match():
+    """Regression test for nvbn/thefuck#1622: module names with shell
+    metacharacters must not be interpolated into `pip install`."""
+    poisoned = (
+        "ModuleNotFoundError: No module named 'foo; touch /tmp/pwned'")
+    assert not match(Command("python x.py", poisoned))
+    assert get_new_command(Command("python x.py", poisoned)) is None

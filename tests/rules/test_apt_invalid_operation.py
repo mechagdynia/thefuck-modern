@@ -1,10 +1,15 @@
 from io import BytesIO
+
 import pytest
+
+from thefuck.rules.apt_invalid_operation import _get_operations, get_new_command, match
 from thefuck.types import Command
-from thefuck.rules.apt_invalid_operation import match, get_new_command, \
-    _get_operations
 
 invalid_operation = 'E: Invalid operation {}'.format
+
+# Regression test for nvbn/thefuck#1631: apt 3.0 (Debian 13+) prints
+# "Error: Invalid operation" instead of the legacy "E: Invalid operation".
+invalid_operation_apt3 = 'Error: Invalid operation {}'.format
 apt_help = b'''apt 1.0.10.2ubuntu1 for amd64 compiled on Oct  5 2015 15:55:05
 Usage: apt [options] command
 
@@ -121,6 +126,16 @@ new_apt_get_operations = ['update', 'upgrade', 'install', 'remove', 'purge',
     ('apt-get', invalid_operation('isntall')),
     ('apt-cache', invalid_operation('rumove'))])
 def test_match(script, output):
+    assert match(Command(script, output))
+
+
+# Regression test for nvbn/thefuck#1631: apt 3.0 (Debian 13+) prints
+# "Error: Invalid operation" instead of the legacy "E: Invalid operation".
+@pytest.mark.parametrize('script, output', [
+    ('apt', invalid_operation_apt3('instal')),
+    ('apt-get', invalid_operation_apt3('isntall')),
+    ('apt-cache', invalid_operation_apt3('rumove'))])
+def test_match_apt3_error_format(script, output):
     assert match(Command(script, output))
 
 

@@ -65,6 +65,20 @@ class Fish(Generic):
                 '  end\n'
                 'end').format(alias_name, alter_history, ARGUMENT_PLACEHOLDER)
 
+    def lazy_app_alias(self, alias_name):
+        """Returns a zero-startup-cost alias: a tiny static function that
+        only wraps the call; Python/thefuck is loaded on the first actual
+        invocation of `fuck` (not at shell startup)."""
+        return ('function {0} -d "Correct your previous console command"\n'
+                '  set -l fucked_up_command $history[1]\n'
+                '  env TF_SHELL=fish TF_ALIAS={0} PYTHONIOENCODING=utf-8'
+                ' command thefuck $fucked_up_command {2} $argv'
+                ' | read -l unfucked_command\n'
+                '  if [ "$unfucked_command" != "" ]\n'
+                '    eval $unfucked_command\n'
+                '  end\n'
+                'end').format(alias_name, '', ARGUMENT_PLACEHOLDER)
+
     def get_aliases(self):
         overridden = self._get_overridden_aliases()
         functions = _get_functions(overridden)

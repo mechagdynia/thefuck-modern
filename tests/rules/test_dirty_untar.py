@@ -1,9 +1,27 @@
 import os
-import pytest
 import tarfile
-from thefuck.rules.dirty_untar import match, get_new_command, side_effect, \
-                                      tar_extensions  # noqa: E126
+
+import pytest
+
+from thefuck.rules.dirty_untar import (
+    get_new_command,
+    match,
+    side_effect,
+    tar_extensions,  # noqa: E126
+)
 from thefuck.types import Command
+
+
+# Regression test for nvbn/thefuck#1630: dirty_untar shares the cwd
+# containment check with dirty_unzip; a sibling directory whose name merely
+# shares a string prefix with cwd must not be treated as "inside" cwd.
+def test_side_effect_uses_separator_boundary_check(tmp_path, monkeypatch):
+    from thefuck.rules.dirty_unzip import _is_within_cwd
+    proj = tmp_path / 'proj'
+    proj.mkdir()
+    monkeypatch.chdir(str(proj))
+    assert not _is_within_cwd(str(tmp_path / 'proj2' / 'file'))
+    assert _is_within_cwd(str(proj / 'file'))
 
 
 @pytest.fixture

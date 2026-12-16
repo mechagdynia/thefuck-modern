@@ -3,7 +3,12 @@ import sys
 import tty
 import termios
 import colorama
-from distutils.spawn import find_executable
+try:
+    # `shutil.which` is available since Python 3.3 and
+    # `distutils` was removed in Python 3.12.
+    from shutil import which as find_executable
+except ImportError:  # pragma: no cover
+    from distutils.spawn import find_executable
 from .. import const
 
 init_output = colorama.init

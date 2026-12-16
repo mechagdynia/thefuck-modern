@@ -7,12 +7,26 @@ def match(command):
 
 
 def get_new_command(command):
-    if '3' in command.script:
-        return command.script.replace("3", "2")
-    if '2' in command.script:
-        return command.script.replace("2", "3")
+    # Regression test for nvbn/thefuck#1629: only flip an explicit man-page
+    # section argument (`man 3 foo`, `man -s 3 foo`, `man -s3 foo`), never
+    # digits embedded in the page name (`man python3` must stay `man python3`).
+    parts = command.script_parts
+    section_index = None
+    for index, part in enumerate(parts[1:-1], start=1):
+        if part in ('2', '3') or (part.startswith('-s')
+                                  and part[2:] in ('2', '3')):
+            section_index = index
+            break
+    if section_index is not None:
+        part = parts[section_index]
+        if part.startswith('-s'):
+            flipped = '-s' + ('2' if part == '-s3' else '3')
+        else:
+            flipped = '2' if part == '3' else '3'
+        new_parts = parts[:section_index] + [flipped] + parts[section_index + 1:]
+        return ' '.join(new_parts)
 
-    last_arg = command.script_parts[-1]
+    last_arg = parts[-1]
     help_command = last_arg + ' --help'
 
     # If there are no man pages for last_arg, suggest `last_arg --help` instead.

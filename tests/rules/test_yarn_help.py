@@ -1,8 +1,8 @@
 import pytest
-from thefuck.rules.yarn_help import match, get_new_command
-from thefuck.types import Command
-from thefuck.system import open_command
 
+from thefuck.rules.yarn_help import get_new_command, match
+from thefuck.system import open_command
+from thefuck.types import Command
 
 output_clean = '''
 
@@ -41,7 +41,7 @@ output_clean = '''
     --network-concurrency <number>  maximum number of concurrent network requests
 
   Visit https://yarnpkg.com/en/docs/cli/clean for documentation about this command.
-'''  # noqa
+'''
 
 
 @pytest.mark.parametrize('command', [
@@ -55,3 +55,26 @@ def test_match(command):
      'https://yarnpkg.com/en/docs/cli/clean')])
 def test_get_new_command(command, url):
     assert get_new_command(command) == open_command(url)
+
+
+# Regression test for nvbn/thefuck#1531: URLs extracted from yarn output
+# are fed into open_command; anything that is not a plain http(s) URL with
+# safe characters must be rejected instead of concatenated into a command.
+@pytest.mark.parametrize('url', [
+    'https://example.com;touch${IFS}/tmp/poc',
+    'https://example.com`id`',
+    'https://example.com$(reboot)',
+    'https://example.com|sh',
+    'javascript:alert(1)',
+])
+def test_unsafe_url_is_rejected(url):
+    poisoned = 'Visit {} for documentation about this command.'.format(url)
+    command = Command('yarn help foo', poisoned)
+    assert get_new_command(command) is None
+
+
+def test_safe_url_still_opens():
+    safe = 'Visit https://yarnpkg.com/en/docs/cli/add for documentation about this command.'
+    command = Command('yarn help add', safe)
+    assert get_new_command(command) == open_command(
+        'https://yarnpkg.com/en/docs/cli/add')

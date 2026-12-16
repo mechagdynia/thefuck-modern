@@ -1,15 +1,24 @@
-# The Fuck [![Version][version-badge]][version-link] [![Build Status][workflow-badge]][workflow-link] [![Coverage][coverage-badge]][coverage-link] [![MIT License][license-badge]](LICENSE.md)
+# thefuck-modern [![Version][version-badge]][version-link] [![Tests][workflow-badge]][workflow-link] [![Security][security-badge]][security-link] [![MIT License][license-badge]](LICENSE.md)
 
-*The Fuck* is a magnificent app, inspired by a [@liamosaur](https://twitter.com/liamosaur/)
+**thefuck-modern** is a modernized, security-hardened fork of
+[*The Fuck*](https://github.com/nvbn/thefuck) — the magnificent app, inspired
+by a [@liamosaur](https://twitter.com/liamosaur/)
 [tweet](https://twitter.com/liamosaur/status/506975850596536320),
 that corrects errors in previous console commands.
 
+What's new compared to the original:
+
+- Python **3.10 – 3.14** support (upstream supports up to 3.8-ish);
+- `--lazy` alias for zero-latency shell startup;
+- optional stdlib-only **AI fallback** and an **MCP server** for AI agents;
+- security hardening against poisoned command output ([#1622](https://github.com/nvbn/thefuck/issues/1622)) and more — see [Resolved upstream issues](#resolved-upstream-issues) and [CHANGELOG.md](CHANGELOG.md);
+- a Hypothesis fuzzing campaign in CI-adjacent `tests/fuzz/`.
+
+The CLI binary stays **`thefuck`** (alias **`fuck`**), so muscle memory keeps working.
 
 Is *The Fuck* too slow? [Try the experimental instant mode!](#experimental-instant-mode)
 
-[![gif with examples][examples-link]][examples-link]
-
-More examples:
+Examples:
 
 ```bash
 ➜ apt-get install vim
@@ -93,66 +102,84 @@ Reading package lists... Done
 
 ## Contents
 
-1. [Requirements](#requirements)
-2. [Installations](#installation)
-3. [Updating](#updating)
-4. [How it works](#how-it-works)
-5. [Creating your own rules](#creating-your-own-rules)
-6. [Settings](#settings)
-7. [Third party packages with rules](#third-party-packages-with-rules)
-8. [Experimental instant mode](#experimental-instant-mode)
-9. [Developing](#developing)
-10. [License](#license-mit)
+1. [Quickstart](#quickstart)
+2. [Requirements](#requirements)
+3. [Installations](#installation)
+4. [Updating](#updating)
+5. [How it works](#how-it-works)
+6. [Creating your own rules](#creating-your-own-rules)
+7. [Settings](#settings)
+8. [Third party packages with rules](#third-party-packages-with-rules)
+9. [Experimental instant mode](#experimental-instant-mode)
+10. [AI fallback](#ai-fallback)
+11. [MCP server for AI agents](#mcp-server-for-ai-agents)
+12. [Resolved upstream issues](#resolved-upstream-issues)
+13. [Security](#security)
+14. [Developing](#developing)
+15. [License](#license-mit)
+
+## Quickstart
+
+Install with [uv](https://docs.astral.sh/uv/) (recommended) or pip:
+
+```bash
+uv tool install thefuck-modern
+# or:
+pip install thefuck-modern
+```
+
+Set up the shell alias in your `.bashrc` / `.zshrc` / `config.fish` /
+PowerShell profile. For zero-latency shell startup (recommended), use the
+`--lazy` wrapper — Python is only loaded when you actually run `fuck`:
+
+```bash
+# Bash / Zsh / Fish
+eval $(thefuck --alias --lazy)
+```
+
+```powershell
+# PowerShell
+Invoke-Expression (& thefuck --alias)
+```
+
+Then run any failing command and type `fuck`:
+
+```bash
+git brunch
+# The Fuck! git branch
+fuck
+git branch
+```
+
+Optional extras: `pip install 'thefuck-modern[mcp]'` for the MCP server
+(see [MCP server for AI agents](#mcp-server-for-ai-agents)).
 
 ## Requirements
 
-- python (3.5+)
-- pip
-- python-dev
+- Python **3.10 – 3.14**
+- pip (or [uv](https://docs.astral.sh/uv/)/pipx — recommended)
 
 ##### [Back to Contents](#contents)
 
 ## Installation
 
-On macOS or Linux, you can install *The Fuck* via [Homebrew][homebrew]:
+The package on PyPI is **`thefuck-modern`**; the CLI binary it installs
+remains **`thefuck`**.
+
+The recommended way is [uv](https://docs.astral.sh/uv/) or pipx (isolated
+environments, no `pip` conflicts with your system Python):
 
 ```bash
-brew install thefuck
+uv tool install thefuck-modern
+# or:
+pipx install thefuck-modern
+# or plain pip:
+pip install thefuck-modern
 ```
 
-On Ubuntu / Mint, install *The Fuck* with the following commands:
-```bash
-sudo apt update
-sudo apt install python3-dev python3-pip python3-setuptools
-pip3 install thefuck --user
-```
-
-On FreeBSD, install *The Fuck* with the following commands:
-```bash
-pkg install thefuck
-```
-
-On ChromeOS, install *The Fuck* using [chromebrew](https://github.com/skycocker/chromebrew) with the following command:
-```bash
-crew install thefuck
-```
-
-On Arch based systems, install *The Fuck* with the following command:
-```
-sudo pacman -S thefuck
-```
-
-On other systems, install *The Fuck*  by using `pip`:
-
-```bash
-pip install thefuck
-```
-
-[Alternatively, you may use an OS package manager (OS X, Ubuntu, Arch).](https://github.com/nvbn/thefuck/wiki/Installation)
-
-<a href='#manual-installation' name='manual-installation'>#</a>
-It is recommended that you place this command in your `.bash_profile`,
-`.bashrc`, `.zshrc` or other startup script:
+Then place the alias command in your `.bash_profile`,
+`.bashrc`, `.zshrc` or other startup script (see
+[Quickstart](#quickstart) for the recommended `--lazy` variant):
 
 ```bash
 eval $(thefuck --alias)
@@ -160,7 +187,19 @@ eval $(thefuck --alias)
 eval $(thefuck --alias FUCK)
 ```
 
-[Or in your shell config (Bash, Zsh, Fish, Powershell, tcsh).](https://github.com/nvbn/thefuck/wiki/Shell-aliases)
+### Zero-latency shell startup (recommended)
+
+The classic alias starts Python at shell startup, which adds a noticeable
+200-500 ms delay to every new terminal. Use the `--lazy` flag to get a
+lightweight, static shell wrapper instead — Python/thefuck is only loaded
+on the first actual invocation of `fuck`:
+
+```bash
+eval $(thefuck --alias --lazy)
+```
+
+This is supported for Bash, Zsh and Fish (other shells fall back to the
+regular alias with a warning).
 
 Changes are only available in a new shell session. To make changes immediately
 available, run `source ~/.bashrc` (or your shell config file like `.zshrc`).
@@ -182,16 +221,16 @@ fuck -r
 ## Updating
 
 ```bash
-pip3 install thefuck --upgrade
+uv tool upgrade thefuck-modern
+# or:
+pip install --upgrade thefuck-modern
 ```
-
-**Note: Alias functionality was changed in v1.34 of *The Fuck***
 
 ## Uninstall
 
-To remove *The Fuck*, reverse the installation process:
-- erase or comment *thefuck* alias line from your Bash, Zsh, Fish, Powershell, tcsh, ... shell config
-- use your package manager (brew, pip3, pkg, crew, pip) to uninstall the binaries
+To remove *thefuck-modern*, reverse the installation process:
+- erase or comment the *thefuck* alias line from your Bash, Zsh, Fish, Powershell, tcsh, ... shell config
+- use your installer (`uv tool uninstall thefuck-modern`, `pipx uninstall thefuck-modern` or `pip uninstall thefuck-modern`)
 
 ## How it works
 
@@ -221,6 +260,8 @@ following rules are enabled by default:
 * `dirty_unzip` &ndash; fixes `unzip` command that unzipped in the current directory;
 * `django_south_ghost` &ndash; adds `--delete-ghost-migrations` to failed because ghosts django south migration;
 * `django_south_merge` &ndash; adds `--merge` to inconsistent django south migration;
+* `docker_compose_typo` &ndash; fixes misspelled `docker compose` / `docker-compose` subcommands like `docker compose upp`;
+* `docker_compose_v1_missing` &ndash; replaces `docker-compose` with `docker compose` when the v1 binary is not installed;
 * `docker_login` &ndash; executes a `docker login` and repeats the previous command;
 * `docker_not_command` &ndash; fixes wrong docker commands like `docker tags`;
 * `docker_image_being_used_by_container` &dash; removes the container that is using the image before removing the image;
@@ -251,6 +292,8 @@ following rules are enabled by default:
 * `git_hook_bypass` &ndash; adds `--no-verify` flag previous to `git am`, `git commit`, or `git push` command;
 * `git_lfs_mistype` &ndash; fixes mistyped `git lfs <command>` commands;
 * `git_main_master` &ndash; fixes incorrect branch name between `main` and `master`
+* `git_switch_create_branch` &ndash; replaces `git switch -c <branch>` with `git checkout -b <branch>` when the branch does not exist;
+* `git_switch_restore_typo` &ndash; fixes mistyped `git switch`/`git restore` options;
 * `git_merge` &ndash; adds remote to branch names;
 * `git_merge_unrelated` &ndash; adds `--allow-unrelated-histories` when required
 * `git_not_command` &ndash; fixes wrong git commands like `git brnch`;
@@ -301,12 +344,15 @@ following rules are enabled by default:
 * `mkdir_p` &ndash; adds `-p` when you try to create a directory without a parent;
 * `mvn_no_command` &ndash; adds `clean package` to `mvn`;
 * `mvn_unknown_lifecycle_phase` &ndash; fixes misspelled life cycle phases with `mvn`;
+* `gh_typo` &ndash; fixes misspelled `gh` (GitHub CLI) subcommands like `gh pu`;
 * `npm_missing_script` &ndash; fixes `npm` custom script name in `npm run-script <script>`;
 * `npm_run_script` &ndash; adds missing `run-script` for custom `npm` scripts;
 * `npm_wrong_command` &ndash; fixes wrong npm commands like `npm urgrade`;
 * `no_command` &ndash; fixes wrong console commands, for example `vom/vim`;
 * `no_such_file` &ndash; creates missing directories with `mv` and `cp` commands;
 * `omnienv_no_such_command` &ndash; fixes wrong commands for `goenv`, `nodenv`, `pyenv` and `rbenv` (eg.: `pyenv isntall` or `goenv list`);
+* `podman_no_socket` &ndash; adds rootless/socket hints for `podman` connection errors;
+* `podman_typo` &ndash; fixes misspelled `podman` subcommands like `podman rn`;
 * `open` &ndash; either prepends `http://` to address passed to `open` or creates a new file or directory and passes it to `open`;
 * `pip_install` &ndash; fixes permission issues with `pip install` commands by adding `--user` or prepending `sudo` if necessary;
 * `pip_unknown_command` &ndash; fixes wrong `pip` commands, for example `pip instatl/pip install`;
@@ -346,6 +392,8 @@ following rules are enabled by default:
 * `wrong_hyphen_before_subcommand` &ndash; removes an improperly placed hyphen (`apt-install` -> `apt install`, `git-log` -> `git log`, etc.)
 * `yarn_alias` &ndash; fixes aliased `yarn` commands like `yarn ls`;
 * `yarn_command_not_found` &ndash; fixes misspelled `yarn` commands;
+* `uv_no_venv` &ndash; adds `--system` to `uv` commands when no virtual environment is found;
+* `uv_typo` &ndash; fixes misspelled `uv` (Astral) subcommands like `uv rnu`;
 * `yarn_command_replaced` &ndash; fixes replaced `yarn` commands;
 * `yarn_help` &ndash; makes it easier to open `yarn` documentation;
 
@@ -529,8 +577,6 @@ The default behavior of *The Fuck* requires time to re-run previous commands.
 When in instant mode, *The Fuck* saves time by logging output with [script](https://en.wikipedia.org/wiki/Script_(Unix)),
 then reading the log.
 
-[![gif with instant mode][instant-mode-gif-link]][instant-mode-gif-link]
-
 Currently, instant mode only supports Python 3 with bash or zsh. zsh's autocorrect function also needs to be disabled in order for thefuck to work properly.
 
 To enable instant mode, add `--enable-experimental-instant-mode`
@@ -544,6 +590,119 @@ eval $(thefuck --alias --enable-experimental-instant-mode)
 
 ##### [Back to Contents](#contents)
 
+## AI fallback
+
+*The Fuck* can optionally fall back to any OpenAI-compatible chat
+completion endpoint (local `llama.cpp` server, Ollama, vLLM, LM Studio,
+OpenAI, ...) when **no deterministic rule matched** the failed command.
+The fallback is implemented with strictly the Python standard library
+(`urllib` + `json`) — zero extra dependencies.
+
+Enable it with an environment variable:
+
+```bash
+export TF_AI_FALLBACK=http://localhost:8080/v1/chat/completions
+# optional:
+export TF_AI_MODEL=qwen2.5-coder:7b        # empty = server default
+export TF_AI_API_KEY=***        # optional bearer token
+export TF_AI_TIMEOUT=10                    # seconds
+```
+
+or in your `~/.config/thefuck/settings.py`:
+
+```python
+ai_fallback = 'http://localhost:8080/v1/chat/completions'
+```
+
+The AI suggestion is only offered **after** all deterministic rules had
+their chance (it has the lowest priority), it is best-effort (any network
+error degrades to "no correction"), and the model is asked to reply with
+a single line only — ideal for small local models on 4-6 GB VRAM.
+
+##### [Back to Contents](#contents)
+
+## MCP server for AI agents
+
+`thefuck-modern` ships a lightweight stdio MCP server (`thefuck-mcp`,
+built on [FastMCP](https://gofastmcp.com/)) that exposes the rule engine
+as tools for AI coding agents, optimized for token efficiency:
+
+```bash
+pip install 'thefuck-modern[mcp]'
+thefuck-mcp
+```
+
+Tools:
+
+- `fix_shell_command(command, output)` — returns the best corrected
+  command (plus up to 3 alternatives) as JSON;
+- `check_known_patterns(command, output)` — reports which deterministic
+  rules would fire for a failed command.
+
+**No re-execution guarantee:** both tools NEVER run the failed command on
+the host. The AI agent passes the command's error output (`output`)
+directly as a tool argument, and the server only performs in-process rule
+matching — solving legacy *thefuck*'s #1 pain point (accidental command
+re-execution). This is enforced by construction and verified by tests.
+
+Example MCP client config (e.g. Claude Desktop / any MCP-capable agent):
+
+```json
+{
+  "mcpServers": {
+    "thefuck": {
+      "command": "thefuck-mcp"
+    }
+  }
+}
+```
+
+##### [Back to Contents](#contents)
+
+## Resolved upstream issues
+
+This fork fixes the following open issues from upstream
+[nvbn/thefuck](https://github.com/nvbn/thefuck) (details in
+[CHANGELOG.md](CHANGELOG.md)):
+
+`#1313`, `#1341` (git default branch), `#1531` (URL allowlist for
+`yarn help`), `#1541` (alias parsing edge case), `#1549` (DeprecationWarning
+in `git remote delete`), `#1621` (shell log file permissions `0600`),
+`#1622` (poisoned output → shell injection hardening), `#1629` (man section
+flip), `#1630` (unzip/tar extraction boundary), `#1631` (apt 3.x error
+format), `#1632` (cp/mv missing parent), `#1633` (literal `??` in history
+splitting), `#1644` (new Homebrew unknown-command format), `#1645` (git push
+without commits).
+
+##### [Back to Contents](#contents)
+
+## Security
+
+This fork went through a dedicated security audit and hardening pass before
+release. Highlights:
+
+- **AI fallback endpoint validation** ([`thefuck/ai/fallback.py`](thefuck/ai/fallback.py)):
+  `TF_AI_FALLBACK` must be an `http(s)` URL — `file://`, `ftp://`,
+  `gopher://` etc. are rejected (SSRF/local-file-read mitigation).
+- **Poisoned-output hardening** ([#1622](https://github.com/nvbn/thefuck/issues/1622)):
+  rules that build commands from `command.output` (brew, nix, yarn, heroku,
+  Python module errors, ...) now validate extracted tokens against strict
+  allowlists, so a hostile error message can no longer smuggle shell
+  metacharacters into the suggested command.
+- **Shell log file permissions** ([#1621](https://github.com/nvbn/thefuck/issues/1621)):
+  log files are created with `0600`.
+- **MCP server**: tools never re-execute the failed command, inputs are
+  length-capped (4 000 / 8 000 chars) and stripped of ANSI escape sequences.
+- **CI scanning**: every push runs [CodeQL](.github/workflows/security.yml),
+  Bandit, Ruff security rules (`--select S`), pip-audit and Gitleaks.
+- **Fuzzing**: `tests/fuzz/` runs Hypothesis property-based campaigns against
+  the whole rule engine with all subprocess execution mocked out.
+
+Found something? Please report it privately to the maintainer rather than in
+public issues.
+
+##### [Back to Contents](#contents)
+
 ## Developing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md)
@@ -552,15 +711,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md)
 Project License can be found [here](LICENSE.md).
 
 
-[version-badge]:   https://img.shields.io/pypi/v/thefuck.svg?label=version
-[version-link]:    https://pypi.python.org/pypi/thefuck/
-[workflow-badge]:  https://github.com/nvbn/thefuck/workflows/Tests/badge.svg
-[workflow-link]:   https://github.com/nvbn/thefuck/actions?query=workflow%3ATests
-[coverage-badge]:  https://img.shields.io/coveralls/nvbn/thefuck.svg
-[coverage-link]:   https://coveralls.io/github/nvbn/thefuck
+[version-badge]:   https://img.shields.io/pypi/v/thefuck-modern.svg
+[version-link]:    https://pypi.org/project/thefuck-modern/
+[workflow-badge]:  https://github.com/mechagdynia/thefuck-modern/actions/workflows/test.yml/badge.svg
+[workflow-link]:   https://github.com/mechagdynia/thefuck-modern/actions/workflows/test.yml
+[security-badge]:  https://github.com/mechagdynia/thefuck-modern/actions/workflows/security.yml/badge.svg
+[security-link]:   https://github.com/mechagdynia/thefuck-modern/actions/workflows/security.yml
 [license-badge]:   https://img.shields.io/badge/license-MIT-007EC7.svg
-[examples-link]:   https://raw.githubusercontent.com/nvbn/thefuck/master/example.gif
-[instant-mode-gif-link]:   https://raw.githubusercontent.com/nvbn/thefuck/master/example_instant_mode.gif
-[homebrew]:        https://brew.sh/
 
 ##### [Back to Contents](#contents)

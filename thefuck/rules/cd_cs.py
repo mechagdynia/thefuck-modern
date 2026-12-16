@@ -10,7 +10,9 @@
 
 
 def match(command):
-    if command.script_parts[0] == 'cs':
+    # Phase 7 fuzz finding: script can split into zero parts (empty/whitespace
+    # script), so guard the index access.
+    if command.script_parts and command.script_parts[0] == 'cs':
         return True
 
 

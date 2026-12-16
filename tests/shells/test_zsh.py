@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
 
 import os
+
 import pytest
+
 from thefuck.shells.zsh import Zsh
 
 
 @pytest.mark.usefixtures('isfile', 'no_memoize', 'no_cache')
-class TestZsh(object):
+class TestZsh:
     @pytest.fixture
     def shell(self):
         return Zsh()
@@ -46,6 +48,17 @@ class TestZsh(object):
             'l': 'ls -CF',
             'la': 'ls -A',
             'll': 'ls -alF'}
+
+    # Regression test for nvbn/thefuck#1541: empty or single-character alias
+    # values used to raise IndexError in _parse_alias.
+    @pytest.mark.parametrize('alias, expected', [
+        ('empty=', ('empty', '')),
+        ('one=\'', ('one', '\'')),
+        ('quoted=\'value\'', ('quoted', 'value')),
+        ('dquoted="value"', ('dquoted', 'value')),
+    ])
+    def test_parse_alias_edge_cases(self, shell, alias, expected):
+        assert shell._parse_alias(alias) == expected
 
     def test_app_alias(self, shell):
         assert 'fuck () {' in shell.app_alias('fuck')

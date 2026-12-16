@@ -8,7 +8,7 @@ def _args(**override):
             'help': False, 'version': False, 'debug': False,
             'force_command': None, 'repeat': False,
             'enable_experimental_instant_mode': False,
-            'shell_logger': None}
+            'shell_logger': None, 'lazy': False}
     args.update(override)
     return args
 
@@ -16,6 +16,8 @@ def _args(**override):
 @pytest.mark.parametrize('argv, result', [
     (['thefuck'], _args()),
     (['thefuck', '-a'], _args(alias='fuck')),
+    (['thefuck', '--alias', '--lazy'], _args(alias='fuck', lazy=True)),
+    (['thefuck', '-a', 'fix', '--lazy'], _args(alias='fix', lazy=True)),
     (['thefuck', '--alias', '--enable-experimental-instant-mode'],
      _args(alias='fuck', enable_experimental_instant_mode=True)),
     (['thefuck', '-a', 'fix'], _args(alias='fix')),
