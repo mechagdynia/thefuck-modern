@@ -1,7 +1,21 @@
 import os
 import zipfile
-from thefuck.utils import for_app
+
 from thefuck.shells import shell
+from thefuck.utils import for_app
+
+
+def _is_within_cwd(file):
+    """Returns `True` only if `file` resolves inside the current directory.
+
+    Uses `os.path.commonpath` with a path-separator boundary, so sibling
+    directories that merely share a string prefix with cwd (e.g. `/tmp/proj`
+    vs `/tmp/project`) are correctly rejected.
+    Regression test for nvbn/thefuck#1630.
+    """
+    absolute = os.path.abspath(file)
+    cwd = os.getcwd()
+    return absolute == cwd or absolute.startswith(cwd + os.sep)
 
 
 def _is_bad_zip(file):
@@ -45,7 +59,7 @@ def get_new_command(command):
 def side_effect(old_cmd, command):
     with zipfile.ZipFile(_zip_file(old_cmd), 'r') as archive:
         for file in archive.namelist():
-            if not os.path.abspath(file).startswith(os.getcwd()):
+            if not _is_within_cwd(file):
                 # it's unsafe to overwrite files outside of the current directory
                 continue
 

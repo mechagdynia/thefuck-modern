@@ -10,6 +10,15 @@ def _get_alias(known_args):
         warn("The Fuck will drop Python 2 support soon, more details "
              "https://github.com/nvbn/thefuck/issues/685")
 
+    lazy = getattr(known_args, 'lazy', False)
+    if lazy:
+        lazy_app_alias = getattr(shell, 'lazy_app_alias', None)
+        if lazy_app_alias is None:
+            warn("Lazy alias is not supported by the current shell, "
+                 "falling back to the regular alias")
+        else:
+            return lazy_app_alias(known_args.alias)
+
     alias = shell.app_alias(known_args.alias)
 
     if known_args.enable_experimental_instant_mode:

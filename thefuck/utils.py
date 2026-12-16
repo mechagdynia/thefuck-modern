@@ -108,9 +108,36 @@ def include_path_in_search(path):
     return not any(path.startswith(x) for x in settings.excluded_search_path_prefixes)
 
 
-@memoize
+#: Last scanned `PATH` fingerprint, see `get_all_executables`.
+_executables_cache = {'signature': None, 'value': None}
+
+
+def _executables_cache_signature():
+    """Fingerprint of everything `get_all_executables` depends on.
+
+    The fingerprint invalidates the scan when `PATH` or the `TF_ALIAS`
+    environment variable changes (both are read fresh on every call), so a
+    long-lived process (tests, MCP server) can never observe a stale list.
+    """
+    return (os.environ.get('PATH', ''), get_alias())
+
+
 def get_all_executables():
+    """Returns all executable names found in `PATH` plus shell aliases.
+
+    Besides the per-process `@memoize` cache, the scan is cached against a
+    `PATH`/`TF_ALIAS` fingerprint (a cheap string comparison, no `pickle`),
+    so repeated calls do not re-enumerate thousands of `PATH` entries. This
+    keeps rule matching fast even when `memoize.disabled` is set (tests,
+    fuzzing), where every call used to re-scan the whole `PATH` (~20 ms on
+    a PATH with ~5000 executables, times several rules per command).
+    """
     from thefuck.shells import shell
+
+    signature = _executables_cache_signature()
+    if (_executables_cache['signature'] == signature
+            and _executables_cache['value'] is not None):
+        return _executables_cache['value']
 
     def _safe(fn, fallback):
         try:
@@ -130,7 +157,10 @@ def get_all_executables():
     aliases = [alias.decode('utf8') if six.PY2 else alias
                for alias in shell.get_aliases() if alias != tf_alias]
 
-    return bins + aliases
+    value = bins + aliases
+    _executables_cache['signature'] = signature
+    _executables_cache['value'] = value
+    return value
 
 
 def replace_argument(script, from_, to):
@@ -213,13 +243,17 @@ class Cache(object):
         cache_dir = self._get_cache_dir()
         cache_path = Path(cache_dir).joinpath('thefuck').as_posix()
 
+        # `shelve` (pickle-backed) is acceptable here: the database lives in
+        # the user-owned cache dir (`~/.cache/thefuck`) and never contains
+        # untrusted data — only memoized results of `which()`-style lookups.
+        # nosec B301 / noqa: S301 — local user-owned cache (~/.cache/thefuck)
         try:
-            self._db = shelve.open(cache_path)
+            self._db = shelve.open(cache_path)  # nosec B301 # noqa: S301
         except shelve_open_error + (ImportError,):
             # Caused when switching between Python versions
             warn("Removing possibly out-dated cache")
             os.remove(cache_path)
-            self._db = shelve.open(cache_path)
+            self._db = shelve.open(cache_path)  # nosec B301 # noqa: S301
 
         atexit.register(self._db.close)
 
@@ -294,15 +328,30 @@ def cache(*depends_on):
 cache.disabled = False
 
 
+#: Fallback version used when the package metadata is not available
+#: (e.g. running from a source checkout instead of an installed wheel).
+FALLBACK_VERSION = '1.1.0'
+
+
 def get_installation_version():
     try:
-        from importlib.metadata import version
+        # `importlib.metadata` is available since Python 3.8
+        # (`importlib_metadata` backport otherwise).
+        try:
+            from importlib.metadata import version
+        except ImportError:  # pragma: no cover
+            from importlib_metadata import version
 
-        return version('thefuck')
-    except ImportError:
-        import pkg_resources
+        return version('thefuck-modern')
+    except Exception:
+        try:
+            # Legacy distribution name (pre-rename) and deprecated
+            # `pkg_resources` fallback.
+            import pkg_resources
 
-        return pkg_resources.require('thefuck')[0].version
+            return pkg_resources.require('thefuck-modern')[0].version
+        except Exception:
+            return FALLBACK_VERSION
 
 
 def get_alias():

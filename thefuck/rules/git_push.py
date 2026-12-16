@@ -1,6 +1,7 @@
 import re
 from thefuck.utils import replace_argument
 from thefuck.specific.git import git_support
+from thefuck.validation import is_safe_ref
 
 
 @git_support
@@ -39,6 +40,18 @@ def get_new_command(command):
         while len(command_parts) > push_idx and command_parts[len(command_parts) - 1][0] != '-':
             command_parts.pop(len(command_parts) - 1)
 
-    arguments = re.findall(r'git push (.*)', command.output)[-1].replace("'", r"\'").strip()
+    arguments = re.findall(r'git push (.*)', command.output)[-1].strip()
+    # Security hardening (thebleep#2 class): the refspec text is extracted
+    # from `command.output` and may contain attacker-controlled branch names
+    # with shell metacharacters. Validate every non-option token against a
+    # strict allowlist; fail closed (no suggestion) on anything unsafe.
+    tokens = arguments.split()
+    for token in tokens:
+        if token.startswith('-'):
+            # option flags like --set-upstream are fine; options with values
+            # are validated below as separate tokens
+            continue
+        if not is_safe_ref(token):
+            return
     return replace_argument(" ".join(command_parts), 'push',
                             'push {}'.format(arguments))

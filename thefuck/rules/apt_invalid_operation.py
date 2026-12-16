@@ -1,7 +1,8 @@
 import subprocess
+
 from thefuck.specific.apt import apt_available
 from thefuck.specific.sudo import sudo_support
-from thefuck.utils import for_app, eager, replace_command
+from thefuck.utils import eager, for_app, replace_command
 
 enabled_by_default = apt_available
 
@@ -9,7 +10,10 @@ enabled_by_default = apt_available
 @sudo_support
 @for_app('apt', 'apt-get', 'apt-cache')
 def match(command):
-    return 'E: Invalid operation' in command.output
+    # Regression test for nvbn/thefuck#1631: apt 3.0 (Debian 13+) prints
+    # "Error: Invalid operation" instead of the legacy "E: Invalid operation".
+    return ('E: Invalid operation' in command.output
+            or 'Error: Invalid operation' in command.output)
 
 
 @eager

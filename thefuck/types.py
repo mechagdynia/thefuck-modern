@@ -12,15 +12,20 @@ from .output_readers import get_output
 class Command(object):
     """Command that should be fixed."""
 
-    def __init__(self, script, output):
+    def __init__(self, script, output, rerun_allowed=True):
         """Initializes command with given values.
 
         :type script: basestring
         :type output: basestring
+        :param rerun_allowed: when False, `from_raw_script` will not
+            re-execute the command to obtain its output (used by the MCP
+            server; Phase 3B.3 no-re-execution guarantee).
+        :type rerun_allowed: bool
 
         """
         self.script = script
         self.output = output
+        self._rerun_allowed = rerun_allowed
 
     @property
     def stdout(self):
@@ -65,10 +70,13 @@ class Command(object):
         return Command(**kwargs)
 
     @classmethod
-    def from_raw_script(cls, raw_script):
+    def from_raw_script(cls, raw_script, rerun_allowed=True):
         """Creates instance of `Command` from a list of script parts.
 
         :type raw_script: [basestring]
+        :param rerun_allowed: when False, the command is not re-executed
+            to obtain its output (MCP mode guarantee, Phase 3B.3).
+        :type rerun_allowed: bool
         :rtype: Command
         :raises: EmptyCommand
 
@@ -78,7 +86,7 @@ class Command(object):
             raise EmptyCommand
 
         expanded = shell.from_shell(script)
-        output = get_output(script, expanded)
+        output = get_output(script, expanded, rerun_allowed=rerun_allowed)
         return cls(expanded, output)
 
 

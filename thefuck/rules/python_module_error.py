@@ -1,13 +1,20 @@
 import re
+
 from thefuck.shells import shell
 
-MISSING_MODULE = r"ModuleNotFoundError: No module named '([^']+)'"
+# Security hardening (nvbn/thefuck#1622): the module name is extracted from
+# (potentially poisoned) command output, so only conservative Python module
+# name characters are accepted; anything else is not matched at all.
+MISSING_MODULE = (
+    r"ModuleNotFoundError: No module named '([A-Za-z0-9_.-]+)'")
 
 
 def match(command):
-    return "ModuleNotFoundError: No module named '" in command.output
+    return (bool(re.findall(MISSING_MODULE, command.output)))
 
 
 def get_new_command(command):
-    missing_module = re.findall(MISSING_MODULE, command.output)[0]
-    return shell.and_("pip install {}".format(missing_module), command.script)
+    found = re.findall(MISSING_MODULE, command.output)
+    if not found:
+        return None
+    return shell.and_("pip install {}".format(found[0]), command.script)

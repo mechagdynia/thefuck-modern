@@ -9,7 +9,9 @@ def _get_executable(script_part):
 
 
 def match(command):
-    return (not command.script_parts[0] in get_all_executables()
+    # Phase 7 fuzz finding: guard against empty script_parts.
+    return (bool(command.script_parts)
+            and not command.script_parts[0] in get_all_executables()
             and _get_executable(command.script_parts[0]))
 
 

@@ -1,0 +1,100 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "thefuck-modern"
+version = "1.1.0"
+description = "Magnificent app which corrects your previous console command (modern fork: Python 3.10-3.14, optional AI fallback, MCP server for AI agents)"
+readme = { file = "README.md", content-type = "text/markdown" }
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Vladimir Iakovlev" }]
+maintainers = [{ name = "thefuck-modern maintainers" }]
+keywords = ["command-line", "console", "correction", "cli", "ai", "mcp", "llm"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: System Administrators",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Terminals",
+    "Topic :: Utilities",
+]
+dependencies = [
+    "psutil",
+    "colorama",
+    "six",
+    "decorator",
+    "pyte",
+]
+
+[project.optional-dependencies]
+ai = []  # AI fallback uses only Python stdlib (urllib + json), zero extra deps
+mcp = ["fastmcp>=2.0"]
+dev = [
+    "pytest>=7",
+    "pytest-mock",
+    "mock",
+    "pexpect",
+    "hypothesis",
+    "ruff",
+    "build",
+    "twine",
+    # so the MCP server tests run in a plain dev environment
+    "fastmcp>=2.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/nvbn/thefuck"
+Repository = "https://github.com/nvbn/thefuck"
+
+[project.scripts]
+thefuck = "thefuck.entrypoints.main:main"
+fuck = "thefuck.entrypoints.not_configured:main"
+thefuck-mcp = "thefuck.entrypoints.mcp_server:main"
+
+[tool.setuptools.packages.find]
+include = ["thefuck*"]
+exclude = ["tests*", "release*", "scripts*"]
+
+[tool.setuptools.package-data]
+thefuck = ["*.txt"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "functional: mark test as functional",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+# Keep the legacy codebase lint-clean only for the rules we enforce;
+# the historical code style is preserved (six/py2 shims, .format(), etc.).
+ignore = [
+    "E501",   # line too long (legacy code)
+    "E741",   # ambiguous variable names (legacy code)
+    "E731",   # lambda assignment (legacy code)
+    "A002",   # builtin argument shadowing (legacy code)
+    "A003",   # builtin attribute shadowing (legacy code)
+    "UP009",  # utf-8 coding declarations (legacy convention)
+    "UP025",  # u'' string prefixes (legacy convention, kept for consistency)
+    "UP032",  # f-string conversion (legacy .format() style)
+    "UP031",  # printf string formatting (legacy style)
+    "BLE001", # blind exception catching (best-effort fallback paths)
+    "S110",   # try-except-pass (best-effort fallback paths)
+    "PIE810", # merged startswith tuples (legacy parsing style)
+]

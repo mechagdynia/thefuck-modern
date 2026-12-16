@@ -35,7 +35,20 @@ def test_not_match(script):
 
 @pytest.mark.parametrize('script, src_branch_name, branch_name', [
     ('git branch foo', 'foo', 'foo'),
-    ('git checkout bar', 'bar', 'bar'),
-    ('git checkout -b "let\'s-push-this"', "let's-push-this", "let\\'s-push-this")])
+    ('git checkout bar', 'bar', 'bar')])
 def test_get_new_command(output, new_command, script, src_branch_name, branch_name):
     assert get_new_command(Command(script, output)) == new_command
+
+
+def test_unsafe_branch_name_fails_closed():
+    """Security hardening (thebleep#2 class): a branch name carrying shell
+    metacharacters in git's output must NOT be spliced into a suggestion
+    (the old `replace("'", r"\\'")` escaping did not neutralize `;`, `$()`
+    or backticks). The rule now fails closed and yields nothing."""
+    for malicious in ["let's-push-this", 'foo;touch PWNED', 'foo$(id)',
+                      'foo`id`', "foo'bar"]:
+        poisoned = "fatal: A branch named '{}' already exists.".format(
+            malicious)
+        result = get_new_command(
+            Command('git branch x', poisoned))
+        assert not result, malicious

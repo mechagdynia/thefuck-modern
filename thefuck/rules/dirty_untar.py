@@ -1,8 +1,9 @@
-import tarfile
 import os
-from thefuck.utils import for_app
-from thefuck.shells import shell
+import tarfile
 
+from thefuck.rules.dirty_unzip import _is_within_cwd
+from thefuck.shells import shell
+from thefuck.utils import for_app
 
 tar_extensions = ('.tar', '.tar.Z', '.tar.bz2', '.tar.gz', '.tar.lz',
                   '.tar.lzma', '.tar.xz', '.taz', '.tb2', '.tbz', '.tbz2',
@@ -41,7 +42,7 @@ def get_new_command(command):
 def side_effect(old_cmd, command):
     with tarfile.TarFile(_tar_file(old_cmd.script_parts)[0]) as archive:
         for file in archive.getnames():
-            if not os.path.abspath(file).startswith(os.getcwd()):
+            if not _is_within_cwd(file):
                 # it's unsafe to overwrite files outside of the current directory
                 continue
 

@@ -236,6 +236,17 @@ class TestCache(object):
 
 class TestGetValidHistoryWithoutCurrent(object):
     @pytest.fixture(autouse=True)
+    def clear_memoize(self):
+        """Clears memoize cache before each test.
+
+        `get_all_executables` is memoized, so results of previous tests
+        (e.g. scanning the real system PATH) could leak into this one.
+        """
+        memoize.disabled = True
+        yield
+        memoize.disabled = False
+
+    @pytest.fixture(autouse=True)
     def fail_on_warning(self):
         warnings.simplefilter('error')
         yield

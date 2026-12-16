@@ -4,6 +4,9 @@ from thefuck.specific.sudo import sudo_support
 
 @sudo_support
 def match(command):
+    # Phase 7 fuzz finding: guard against empty script_parts.
+    if not command.script_parts:
+        return False
     first_part = command.script_parts[0]
     if "-" not in first_part or first_part in get_all_executables():
         return False

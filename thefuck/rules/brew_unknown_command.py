@@ -1,7 +1,8 @@
 import os
 import re
+
+from thefuck.specific.brew import brew_available, get_brew_path_prefix
 from thefuck.utils import get_closest, replace_command
-from thefuck.specific.brew import get_brew_path_prefix, brew_available
 
 BREW_CMD_PATH = '/Homebrew/Library/Homebrew/cmd'
 TAP_PATH = '/Homebrew/Library/Taps'
@@ -65,18 +66,33 @@ def _brew_commands():
             'doctor', 'create', 'edit', 'cask']
 
 
+# Matches both the legacy Homebrew message ("Error: Unknown command: brew")
+# and the newer one since Homebrew 4+/7 ("Error: Invalid usage: Unknown
+# command: brew isntall").
+# Regression test for nvbn/thefuck#1644.
+_UNKNOWN_COMMAND_RE = re.compile(
+    r'Unknown command:\s*(?:brew\s+)?([a-zA-Z0-9-]+)')
+
+
+def _get_broken_command(command):
+    found = _UNKNOWN_COMMAND_RE.search(command.output)
+    return found.group(1) if found else None
+
+
 def match(command):
     is_proper_command = ('brew' in command.script and
                          'Unknown command' in command.output)
 
     if is_proper_command:
-        broken_cmd = re.findall(r'Error: Unknown command: ([a-z]+)',
-                                command.output)[0]
+        broken_cmd = _get_broken_command(command)
+        if broken_cmd is None:
+            return False
         return bool(get_closest(broken_cmd, _brew_commands()))
     return False
 
 
 def get_new_command(command):
-    broken_cmd = re.findall(r'Error: Unknown command: ([a-z]+)',
-                            command.output)[0]
+    broken_cmd = _get_broken_command(command)
+    if broken_cmd is None:
+        return command.script
     return replace_command(command, broken_cmd, _brew_commands())

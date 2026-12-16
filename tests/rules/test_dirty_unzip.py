@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
 
 import os
-import pytest
 import zipfile
-from thefuck.rules.dirty_unzip import match, get_new_command, side_effect
-from thefuck.types import Command
 from unicodedata import normalize
+
+import pytest
+
+from thefuck.rules.dirty_unzip import get_new_command, match, side_effect
+from thefuck.types import Command
 
 
 @pytest.fixture
@@ -69,3 +71,19 @@ def test_side_effect(zip_error, script, filename):
 def test_get_new_command(zip_error, script, fixed, filename):
     zip_error(filename)
     assert get_new_command(Command(script, '')) == fixed
+
+
+# Regression test for nvbn/thefuck#1630: the cwd containment check must use
+# a path-separator boundary, so a sibling directory whose name merely shares
+# a string prefix with cwd (e.g. `<tmp>/proj2` vs cwd `<tmp>/proj`) is not
+# treated as "inside" cwd.
+def test_is_within_cwd_rejects_prefix_sibling(tmp_path, monkeypatch):
+    from thefuck.rules.dirty_unzip import _is_within_cwd
+    proj = tmp_path / 'proj'
+    proj.mkdir()
+    monkeypatch.chdir(str(proj))
+    sibling = str(tmp_path / 'proj2' / 'file.txt')
+    inside = str(proj / 'file.txt')
+    assert not _is_within_cwd(sibling)
+    assert _is_within_cwd(inside)
+    assert _is_within_cwd(str(proj))

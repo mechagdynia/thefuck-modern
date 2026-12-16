@@ -63,3 +63,16 @@ def test_get_new_command(brew_no_available_formula_one, brew_no_available_formul
     assert get_new_command(Command('brew install aa',
                                    brew_no_available_formula_one))\
         != 'brew install aha'
+
+
+def test_poisoned_output_is_rejected():
+    """Regression test for nvbn/thefuck#1622: suggestions containing shell
+    metacharacters must not be interpolated into the command."""
+    poisoned = ('Warning: No available formula with the name "giss". '
+                'Did you mean gist; touch /tmp/pwned\\?')
+    assert get_new_command(Command('brew install giss', poisoned)) == []
+    # Mixed: safe suggestion kept, unsafe ones dropped:
+    mixed = ('Warning: No available formula with the name "giss". '
+             'Did you mean gist, $(rm -rf ~) or `id`\\?')
+    assert get_new_command(Command('brew install giss', mixed)) \
+        == ['brew install gist']

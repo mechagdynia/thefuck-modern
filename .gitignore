@@ -59,5 +59,17 @@ target/
 .env
 .idea
 
+# Local multi-agent coordination board (not part of PyPI package)
+AGENT_BOARD.md
+
+# Local virtualenvs (audit/dev only, never packaged)
+.venv-audit/
+.venv-*/
+.venv/
+venv/
+
+# Hypothesis fuzzing database (local cache, never packaged)
+.hypothesis/
+
 # vim temporary files
 .*.swp

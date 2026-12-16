@@ -1,8 +1,9 @@
-from time import time
 import os
-from subprocess import Popen, PIPE
+from subprocess import PIPE, Popen
 from tempfile import gettempdir
+from time import time
 from uuid import uuid4
+
 from ..conf import settings
 from ..const import ARGUMENT_PLACEHOLDER, USER_COMMAND_MARK
 from ..utils import DEVNULL, memoize
@@ -37,6 +38,18 @@ class Zsh(Generic):
             alter_history=('test -n "$TF_CMD" && print -s $TF_CMD'
                            if settings.alter_history else ''))
 
+    def lazy_app_alias(self, alias_name):
+        """Returns a zero-startup-cost alias: a tiny static wrapper that
+        only defines the function; Python/thefuck is loaded on the first
+        actual invocation of `fuck` (not at shell startup)."""
+        return '''
+            {name} () {{
+                TF_CMD=$(command thefuck {argument_placeholder} $@) \
+                    && eval $TF_CMD;
+            }}
+        '''.format(name=alias_name,
+                   argument_placeholder=ARGUMENT_PLACEHOLDER)
+
     def instant_mode_alias(self, alias_name):
         if os.environ.get('THEFUCK_INSTANT_MODE', '').lower() == 'true':
             mark = ('%{' +
@@ -60,7 +73,10 @@ class Zsh(Generic):
 
     def _parse_alias(self, alias):
         name, value = alias.split('=', 1)
-        if value[0] == value[-1] == '"' or value[0] == value[-1] == "'":
+        # Regression test for nvbn/thefuck#1541: guard against empty alias
+        # values (IndexError on `value[0]`).
+        if (len(value) > 1
+                and value[0] == value[-1] and value[0] in ('"', "'")):
             value = value[1:-1]
         return name, value
 

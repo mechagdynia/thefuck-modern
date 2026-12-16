@@ -1,11 +1,15 @@
-flake8
+# Runtime dependencies are declared in pyproject.toml ([project.dependencies]).
+# This file is kept for convenience (pip install -r requirements.txt).
+psutil
+colorama
+six
+decorator
+pyte
+# Dev/test tools:
 pytest
-mock
 pytest-mock
-wheel
-setuptools>=17.1
+mock
 pexpect
-pypandoc
-pytest-benchmark
-pytest-docker-pexpect
+ruff
+build
 twine

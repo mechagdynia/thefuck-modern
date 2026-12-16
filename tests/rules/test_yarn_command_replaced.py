@@ -30,3 +30,12 @@ def test_not_match(command):
      'yarn add lodash')])
 def test_get_new_command(command, new_command):
     assert get_new_command(command) == new_command
+
+
+def test_poisoned_output_does_not_match():
+    """Regression test for nvbn/thefuck#1622: replacement commands with shell
+    metacharacters must not be taken from output verbatim."""
+    poisoned = Command('yarn install',
+                       'Run "yarn add redux; touch /tmp/pwned" instead')
+    assert not match(poisoned)
+    assert get_new_command(poisoned) is None
