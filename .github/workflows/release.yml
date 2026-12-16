@@ -31,8 +31,10 @@ jobs:
         # Functional tests require the optional pytest-docker-pexpect stack
         # and a real Docker daemon; they run separately (see test.yml image).
         run: python -m pytest -q --ignore=tests/functional
-      - name: Lint
-        run: python -m ruff check thefuck tests
+      - name: Lint (ruff)
+        # Same scope as test.yml: legacy codebase keeps its historical style,
+        # only the modern modules are lint-enforced.
+        run: python -m ruff check thefuck/ai/ thefuck/entrypoints/mcp_server.py
 
   build:
     name: Build distribution
