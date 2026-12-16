@@ -4,14 +4,23 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "thefuck-modern"
-version = "1.1.0"
+version = "1.2.0"
 description = "Magnificent app which corrects your previous console command (modern fork: Python 3.10-3.14, optional AI fallback, MCP server for AI agents)"
 readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "Vladimir Iakovlev" }]
 maintainers = [{ name = "thefuck-modern maintainers" }]
-keywords = ["command-line", "console", "correction", "cli", "ai", "mcp", "llm"]
+keywords = [
+    "cli",
+    "shell",
+    "mcp",
+    "model-context-protocol",
+    "command-correction",
+    "ai",
+    "console",
+    "terminal",
+]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Environment :: Console",
@@ -42,6 +51,9 @@ dependencies = [
 [project.optional-dependencies]
 ai = []  # AI fallback uses only Python stdlib (urllib + json), zero extra deps
 mcp = ["fastmcp>=2.0"]
+all = [
+    "thefuck-modern[mcp,ai]",
+]
 dev = [
     "pytest>=7",
     "pytest-mock",
@@ -56,8 +68,11 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/nvbn/thefuck"
-Repository = "https://github.com/nvbn/thefuck"
+Homepage = "https://github.com/mechagdynia/thefuck-modern"
+Repository = "https://github.com/mechagdynia/thefuck-modern"
+"Bug Tracker" = "https://github.com/mechagdynia/thefuck-modern/issues"
+"Original Project" = "https://github.com/nvbn/thefuck"
+Changelog = "https://github.com/mechagdynia/thefuck-modern/blob/master/CHANGELOG.md"
 
 [project.scripts]
 thefuck = "thefuck.entrypoints.main:main"
