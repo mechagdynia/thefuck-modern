@@ -53,6 +53,15 @@ def get_new_command(command):
         new_commands.append(replace_argument(command.script, 'checkout', 'checkout -b'))
 
     if not new_commands:
+        # Security hardening (thebleep#2 class): `missing_file` is extracted
+        # from `command.output` and may contain shell metacharacters from
+        # attacker-controlled paths/refs. The `git checkout -b` suggestion
+        # above is safe because it only rewrites the user's OWN typed
+        # arguments; but splicing output-derived text into `git branch`
+        # requires strict validation. Fail closed on unsafe values.
+        from thefuck.validation import is_safe_path
+        if not is_safe_path(missing_file):
+            return new_commands
         new_commands.append(shell.and_('git branch {}', '{}').format(
             missing_file, command.script))
 

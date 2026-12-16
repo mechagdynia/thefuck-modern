@@ -37,3 +37,15 @@ def test_not_match(command):
 def test_get_new_command():
     new_command = get_new_command(Command('git push', error_msg('foo', 'bar')))
     assert new_command == 'git push origin HEAD:bar'
+
+
+@pytest.mark.parametrize('localbranch', [
+    "let's-push;rm",
+    'foo$(id)',
+    'foo`id`',
+])
+def test_unsafe_branch_name_fails_closed(localbranch):
+    """Security (thebleep#2 class): branch names spliced out of git's
+    output must pass a strict allowlist, else no suggestion."""
+    assert get_new_command(
+        Command('git push', error_msg('foo', localbranch))) is None

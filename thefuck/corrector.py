@@ -51,16 +51,33 @@ def get_rules_import_paths():
                 yield contrib_rules
 
 
+#: Process-level cache of the discovered rule list (N1). Rule discovery
+#: globs the rules directories and imports every rule module, which dominates
+#: CLI/MCP startup; the result is stable within one process, so we compute it
+#: once and reuse it. `invalidate_rules_cache()` exists for tests and for
+#: long-running hosts that add user rules at runtime.
+_rules_cache = None
+
+
+def invalidate_rules_cache():
+    """Drops the process-level rule cache (used by tests)."""
+    global _rules_cache
+    _rules_cache = None
+
+
 def get_rules():
     """Returns all enabled rules.
 
     :rtype: [Rule]
 
     """
-    paths = [rule_path for path in get_rules_import_paths()
-             for rule_path in sorted(path.glob('*.py'))]
-    return sorted(get_loaded_rules(paths),
-                  key=lambda rule: rule.priority)
+    global _rules_cache
+    if _rules_cache is None:
+        paths = [rule_path for path in get_rules_import_paths()
+                 for rule_path in sorted(path.glob('*.py'))]
+        _rules_cache = sorted(get_loaded_rules(paths),
+                              key=lambda rule: rule.priority)
+    return _rules_cache
 
 
 def organize_commands(corrected_commands):

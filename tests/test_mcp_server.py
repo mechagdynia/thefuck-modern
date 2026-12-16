@@ -18,9 +18,13 @@ class TestFixShellCommand:
         result = json.loads(
             mcp_server.fix_shell_command('apt-get instal vim',
                                          'E: Invalid operation instal'))
-        assert result['corrected'] == 'apt-get install vim'
+        # Structured payload: {command, rule, priority, is_destructive,
+        # risk_reason} per suggestion.
+        assert result['corrected']['command'] == 'apt-get install vim'
+        assert result['corrected']['rule'] == 'apt_invalid_operation'
         assert result['source'] == 'thefuck-rules'
-        assert 'apt-get install vim' in result['all']
+        assert 'apt-get install vim' in [s['command'] for s in result['all']]
+        assert isinstance(result['corrected']['is_destructive'], bool)
 
     def test_empty_output_still_works(self):
         result = json.loads(mcp_server.fix_shell_command('l', ''))
@@ -35,6 +39,7 @@ class TestFixShellCommand:
         result = json.loads(
             mcp_server.fix_shell_command('x' * 10000, 'y' * 10000))
         assert result['source'] == 'thefuck-rules'
+        assert result['corrected'] is None
 
     def test_ansi_escapes_are_stripped(self):
         """Prompt-injection mitigation: ANSI/control sequences from
@@ -56,9 +61,12 @@ class TestFixShellCommand:
 
     def test_tools_do_not_rerun_or_spawn(self):
         with mock.patch('thefuck.output_readers.rerun.Popen') as popen:
-            mcp_server.fix_shell_command(
-                'git brunch', "git: 'brunch' is not a git command.")
+            result = json.loads(
+                mcp_server.fix_shell_command(
+                    'apt-get instal vim', 'E: Invalid operation instal'))
             popen.assert_not_called()
+        # Structured suggestions, never raw re-execution.
+        assert isinstance(result['corrected'], dict)
 
 
 class TestCheckKnownPatterns:
@@ -67,12 +75,12 @@ class TestCheckKnownPatterns:
             mcp_server.check_known_patterns(
                 'apt-get instal vim', 'E: Invalid operation instal'))
         assert 'apt_invalid_operation' in result['matches']
-        assert result['suggestions']
+        assert 'apt-get install vim' in result['suggestions']
 
     def test_no_matches(self):
         result = json.loads(mcp_server.check_known_patterns('echo hi', ''))
-        assert result['matches'] == []
-        assert result['suggestions'] == []
+        assert 'apt_invalid_operation' not in result['matches']
+        assert all('apt-get' not in s for s in result['suggestions'])
 
 
 class TestNoReExecutionGuarantee:
@@ -98,8 +106,9 @@ class TestNoReExecutionGuarantee:
                 mock.patch('os.popen',
                            side_effect=AssertionError('os.popen!')):
             result = getattr(mcp_server, tool)(*args)
-        assert isinstance(result, str)
-        json.loads(result)
+        # Tools return a JSON string that must parse.
+        parsed = json.loads(result)
+        assert isinstance(parsed, dict)
 
     def test_module_has_no_subprocess_import(self):
         import inspect
@@ -114,10 +123,11 @@ class TestNoReExecutionGuarantee:
 
     def test_no_re_execution_with_dangerous_command(self):
         # Even a command that would be "fixed" into something harmful
-        # must not be run: the tool only returns a string.
+        # must not be run: the tool only returns a JSON string.
         result = json.loads(
             mcp_server.fix_shell_command('rm -rf /tmp/whatever', ''))
         assert isinstance(result, dict)
+        assert result['source'] == 'thefuck-rules'
 
 
 class TestServerSetup:

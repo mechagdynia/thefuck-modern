@@ -8,7 +8,8 @@ def _args(**override):
             'help': False, 'version': False, 'debug': False,
             'force_command': None, 'repeat': False,
             'enable_experimental_instant_mode': False,
-            'shell_logger': None, 'lazy': False}
+            'shell_logger': None, 'lazy': False,
+            'force_destructive': False}
     args.update(override)
     return args
 

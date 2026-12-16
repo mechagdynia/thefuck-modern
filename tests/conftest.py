@@ -42,6 +42,12 @@ def no_colors(settings):
 @pytest.fixture(autouse=True)
 def no_cache(monkeypatch):
     monkeypatch.setattr('thefuck.utils.cache.disabled', True)
+    # N1 introduced a process-level rules cache; clear it between tests so
+    # rule discovery stays fully isolated per test case.
+    from thefuck import corrector
+    corrector.invalidate_rules_cache()
+    yield
+    corrector.invalidate_rules_cache()
 
 
 @pytest.fixture(autouse=True)

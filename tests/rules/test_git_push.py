@@ -65,11 +65,21 @@ def test_not_match(output, script, branch_name):
      'git push --set-upstream origin master --quiet'),
     ('git -c test=test push --quiet origin', 'master',
      'git -c test=test push --set-upstream origin master --quiet'),
-    ('git push', "test's",
-     "git push --set-upstream origin test\\'s"),
     ('git push --force', 'master',
      'git push --set-upstream origin master --force'),
     ('git push --force-with-lease', 'master',
      'git push --set-upstream origin master --force-with-lease')])
 def test_get_new_command(output, script, branch_name, new_command):
     assert get_new_command(Command(script, output)) == new_command
+
+
+@pytest.mark.parametrize('branch_name', [
+    "test's",
+    'master;touch PWNED',
+    'master$(id)',
+    'master`id`',
+])
+def test_unsafe_branch_name_fails_closed(output, branch_name):
+    """Security (thebleep#2 class): branch names spliced out of
+    command output must pass a strict allowlist, else no suggestion."""
+    assert get_new_command(Command('git push', output)) is None

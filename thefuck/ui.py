@@ -3,6 +3,7 @@
 import sys
 from .conf import settings
 from .exceptions import NoRuleMatched
+from .safety import classify
 from .system import get_key
 from .utils import get_alias
 from . import logs, const
@@ -75,6 +76,20 @@ def select_command(corrected_commands):
         return
 
     if not settings.require_confirmation:
+        # Safety guardrail: when auto-acceptance is enabled (-y/--yeah),
+        # corrections flagged as destructive by the safety classifier are
+        # NOT auto-executed unless --force-destructive was given. The
+        # command is still printed (with a warning) so the user can copy
+        # it manually — we never execute anything here ourselves.
+        verdict = classify(selector.value.script)
+        if verdict.destructive and not settings.force_destructive:
+            logs.warn(
+                'Refusing to auto-accept destructive correction: {}\n'
+                'Re-run with --force-destructive to accept it anyway, '
+                'or review the command above manually.'.format(
+                    verdict.reason))
+            logs.show_corrected_command(selector.value)
+            return None
         logs.show_corrected_command(selector.value)
         return selector.value
 

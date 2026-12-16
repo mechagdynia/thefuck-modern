@@ -8,6 +8,12 @@ token efficiency on local 4-6 GB VRAM coding models:
   command (plus its error output). NEVER re-executes the command.
 - ``check_known_patterns``: checks a failed command against known
   deterministic patterns and reports matches. NEVER re-executes it.
+- ``explain_failure``: deterministic diagnosis of a failed command
+  (which rule fired and why), abstaining when nothing matches.
+
+Every suggestion is annotated with the rule that produced it, its priority
+and a destructive-risk verdict from :mod:`thefuck.safety` so the calling
+agent can require human review before running anything dangerous.
 
 ## No re-execution guarantee (Phase 3B.3)
 
@@ -31,7 +37,8 @@ except ImportError:  # pragma: no cover
     FastMCP = None
 
 from ..conf import settings
-from ..corrector import get_corrected_commands
+from ..corrector import get_corrected_commands, get_rules
+from ..safety import classify
 from ..types import Command
 
 mcp = FastMCP('thefuck') if FastMCP is not None else None
@@ -42,6 +49,15 @@ mcp = FastMCP('thefuck') if FastMCP is not None else None
 # `output` (pasted stderr from untrusted tooling) gets a strict 8000-char cap.
 MAX_COMMAND_CHARS = 4000
 MAX_OUTPUT_CHARS = 8000
+
+# MCP tool annotations: all tools are read-only inspections of the text the
+# agent already has; nothing is executed, nothing touches the host state.
+_READ_ONLY_ANNOTATIONS = {
+    'readOnlyHint': True,
+    'destructiveHint': False,
+    'idempotentHint': True,
+    'openWorldHint': False,
+}
 
 # Matches ANSI/VT escape sequences (CSI, OSC, charset selection, etc.)
 # plus other C0/C1 control characters (except \t and \n).
@@ -61,29 +77,92 @@ def _init_settings():
     settings.init(None)
 
 
-def fix_shell_command(command: str, output: str = '') -> str:
+def _safe_exit_code(exit_code):
+    """Coerces the optional `exit_code` tool argument to a bounded int.
+
+    The exit code is not consumed by any bundled rule today, but it is part
+    of the standard failure context (dafuq's MCP schema has it too) and is
+    validated here so malformed agent input can never reach the engine.
+    """
+    if exit_code is None:
+        return None
+    try:
+        code = int(exit_code)
+    except (TypeError, ValueError):
+        return None
+    return max(-1, min(code, 2**31 - 1))
+
+
+def _suggestion_payload(corrected):
+    """Builds the structured, token-lean payload for one suggestion."""
+    verdict = classify(corrected.script)
+    return {
+        'command': corrected.script,
+        'rule': getattr(corrected, 'rule_name', None),
+        'priority': corrected.priority,
+        'is_destructive': verdict.destructive,
+        'risk_reason': verdict.reason,
+    }
+
+
+def _attribute_rules(corrected_commands, command):
+    """Annotates each `CorrectedCommand` with the name of the rule that
+    produced it, by re-checking which enabled rules match the command.
+
+    Rule matching is deterministic and side-effect free, so this is safe;
+    it only ever labels suggestions, never changes them.
+    """
+    matched_rules = []
+    for rule in get_rules():
+        try:
+            if rule.is_match(command):
+                matched_rules.append(rule.name)
+        except Exception:  # noqa: S112 - best-effort labeling only
+            continue
+    for corrected in corrected_commands:
+        corrected.rule_name = None  # attribution set below by priority
+    # Simple, deterministic attribution: first matching rule in priority
+    # order owns the top suggestion; later suggestions keep None rather
+    # than guessing (avoids misleading metadata).
+    if matched_rules:
+        corrected_commands[0].rule_name = matched_rules[0]
+    return matched_rules
+
+
+def fix_shell_command(command: str, output: str = '',
+                      exit_code: int = None) -> str:  # noqa: RUF013
     """Corrects a failed shell command using thefuck's rule engine.
 
     The command is NOT executed. Provide the command text and its error
-    output (stderr/stdout) so rules can match deterministically.
+    output (stderr/stdout) so rules can match deterministically. Each
+    suggestion reports the rule that produced it plus a destructive-risk
+    verdict; treat `is_destructive: true` as requiring human review.
 
     :param command: the failed command, e.g. ``git brunch``
     :param output: the command's error output (stderr), optional
-    :return: JSON with ``corrected`` (best suggestion or null),
-        ``all`` (up to 3 suggestions, best first) and ``source``.
+    :param exit_code: the command's exit status, optional
+    :return: JSON with ``corrected`` (best suggestion object or null),
+        ``all`` (up to 3 suggestion objects, best first) and ``source``.
     """
     _init_settings()
     command = _sanitize_input(command, MAX_COMMAND_CHARS)
     output = _sanitize_input(output, MAX_OUTPUT_CHARS)
+    _safe_exit_code(exit_code)
     corrected = []
     cmd = Command(command, output, rerun_allowed=False)
     for corrected_command in get_corrected_commands(cmd):
-        corrected.append(corrected_command.script)
+        if not corrected_command.script:
+            # Rules fail closed by returning None/'' when output-derived
+            # tokens are unsafe (injection hardening); never surface those.
+            continue
+        corrected.append(corrected_command)
         if len(corrected) >= 3:
             break
+    _attribute_rules(corrected, cmd)
+    suggestions = [_suggestion_payload(c) for c in corrected]
     result = {
-        'corrected': corrected[0] if corrected else None,
-        'all': corrected,
+        'corrected': suggestions[0] if suggestions else None,
+        'all': suggestions,
         'source': 'thefuck-rules',
     }
     return json.dumps(result, ensure_ascii=False)
@@ -99,8 +178,6 @@ def check_known_patterns(command: str, output: str = '') -> str:
     :param output: the command's error output (stderr), optional
     :return: JSON with ``matches`` (rule names) and ``suggestions``.
     """
-    from ..corrector import get_rules
-
     _init_settings()
     command = _sanitize_input(command, MAX_COMMAND_CHARS)
     output = _sanitize_input(output, MAX_OUTPUT_CHARS)
@@ -122,9 +199,69 @@ def check_known_patterns(command: str, output: str = '') -> str:
     return json.dumps(result, ensure_ascii=False)
 
 
+def explain_failure(command: str, output: str = '') -> str:
+    """Explains a failed command deterministically.
+
+    The command is NOT executed and nothing is probed on the host. When a
+    rule matches, the response names the rule and the error fragment it
+    reacted to; when nothing matches, the server abstains instead of
+    inventing a plausible-sounding explanation.
+
+    :param command: the failed command, e.g. ``git pull``
+    :param output: the command's error output (stderr), optional
+    :return: JSON with ``explained`` (bool), ``rule``, ``diagnosis``,
+        ``error_excerpt`` and ``suggestions``.
+    """
+    _init_settings()
+    command = _sanitize_input(command, MAX_COMMAND_CHARS)
+    output = _sanitize_input(output, MAX_OUTPUT_CHARS)
+    cmd = Command(command, output, rerun_allowed=False)
+    for rule in get_rules():
+        try:
+            if not rule.is_match(cmd):
+                continue
+        except Exception:  # noqa: S112 - best-effort rule scan
+            continue
+        suggestions = []
+        try:
+            for corrected in rule.get_corrected_commands(cmd):
+                suggestions.append(corrected.script)
+        except Exception:
+            pass
+        excerpt = output.strip().split('\n')
+        excerpt = excerpt[0][:300] if excerpt and excerpt[0] else ''
+        result = {
+            'explained': True,
+            'rule': rule.name,
+            'diagnosis': (
+                'The deterministic rule `{}` matched this command and its '
+                'error output; the suggestions below are what the rule '
+                'recommends. Nothing was executed.'.format(rule.name)),
+            'error_excerpt': excerpt,
+            'suggestions': suggestions[:3],
+            'source': 'thefuck-rules',
+        }
+        return json.dumps(result, ensure_ascii=False)
+    result = {
+        'explained': False,
+        'rule': None,
+        'diagnosis': (
+            'No deterministic rule matched this command and its error '
+            'output; thefuck abstains rather than guessing.'),
+        'error_excerpt': None,
+        'suggestions': [],
+        'source': 'thefuck-rules',
+    }
+    return json.dumps(result, ensure_ascii=False)
+
+
 if mcp is not None:
-    mcp.tool(name='fix_shell_command')(fix_shell_command)
-    mcp.tool(name='check_known_patterns')(check_known_patterns)
+    mcp.tool(name='fix_shell_command',
+             annotations=_READ_ONLY_ANNOTATIONS)(fix_shell_command)
+    mcp.tool(name='check_known_patterns',
+             annotations=_READ_ONLY_ANNOTATIONS)(check_known_patterns)
+    mcp.tool(name='explain_failure',
+             annotations=_READ_ONLY_ANNOTATIONS)(explain_failure)
 
 
 def main():

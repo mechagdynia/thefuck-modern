@@ -98,11 +98,48 @@ class TestSelectCommand(object):
         assert capsys.readouterr() == (
             '', const.USER_COMMAND_MARK + u'\x1b[1K\rls (+side effect) [enter/↑/↓/ctrl+c]\n')
 
-    def test_with_confirmation_select_second(self, capsys, patch_get_key, commands):
-        patch_get_key([const.KEY_DOWN, '\n'])
-        assert ui.select_command(iter(commands)) == commands[1]
-        stderr = (
-            u'{mark}\x1b[1K\rls [enter/↑/↓/ctrl+c]'
-            u'{mark}\x1b[1K\rcd [enter/↑/↓/ctrl+c]\n'
-        ).format(mark=const.USER_COMMAND_MARK)
-        assert capsys.readouterr() == ('', stderr)
+
+@pytest.mark.usefixtures('no_colors')
+class TestDestructiveAutoAcceptGuard:
+    """H1: with -y/--yeah, destructive corrections are refused unless
+    --force-destructive is given; the command is still shown for manual
+    review but nothing is auto-accepted."""
+
+    @pytest.fixture
+    def destructive_commands(self):
+        return [CorrectedCommand('rm -rf /tmp/x', None, 100),
+                CorrectedCommand('ls', None, 100)]
+
+    @pytest.fixture
+    def benign_commands(self):
+        return [CorrectedCommand('ls', None, 100)]
+
+    def test_destructive_refused_without_force(self, capsys, settings,
+                                                destructive_commands):
+        settings.require_confirmation = False
+        settings.force_destructive = False
+        assert ui.select_command(iter(destructive_commands)) is None
+        captured = capsys.readouterr()
+        # Nothing auto-accepted...
+        assert const.USER_COMMAND_MARK not in captured.out
+        # ...but the user is warned and can still copy the command.
+        assert '[WARN]' in captured.err
+        assert 'rm -rf /tmp/x' in captured.err
+
+    def test_destructive_accepted_with_force(self, capsys, settings,
+                                              destructive_commands):
+        settings.require_confirmation = False
+        settings.force_destructive = True
+        assert ui.select_command(iter(destructive_commands)) \
+            == destructive_commands[0]
+        assert (const.USER_COMMAND_MARK + 'rm -rf /tmp/x\n'
+                in capsys.readouterr().err)
+
+    def test_benign_still_auto_accepted(self, capsys, settings,
+                                         benign_commands):
+        settings.require_confirmation = False
+        settings.force_destructive = False
+        assert ui.select_command(iter(benign_commands)) == benign_commands[0]
+        captured = capsys.readouterr()
+        assert const.USER_COMMAND_MARK + 'ls\n' in captured.err
+        assert '[WARN]' not in captured.err

@@ -68,6 +68,12 @@ class Parser(object):
             '-r', '--repeat',
             action='store_true',
             help='repeat on failure')
+        self._parser.add_argument(
+            '--force-destructive',
+            action='store_true',
+            help='with -y/--yes: also auto-execute corrections the '
+                 'safety classifier flags as destructive (default: refuse '
+                 'and require manual review)')
 
     def _prepare_arguments(self, argv):
         """Prepares arguments by:

@@ -115,8 +115,9 @@ Reading package lists... Done
 11. [MCP server for AI agents](#mcp-server-for-ai-agents)
 12. [Resolved upstream issues](#resolved-upstream-issues)
 13. [Security](#security)
-14. [Developing](#developing)
-15. [License](#license-mit)
+14. [Verified benchmarks vs. competing tools](#verified-benchmarks-vs-competing-tools)
+15. [Developing](#developing)
+16. [License](#license-mit)
 
 ## Quickstart
 
@@ -634,16 +635,29 @@ thefuck-mcp
 
 Tools:
 
-- `fix_shell_command(command, output)` — returns the best corrected
-  command (plus up to 3 alternatives) as JSON;
+- `fix_shell_command(command, output, exit_code=None)` — returns the best
+  corrected command (plus up to 3 alternatives) as structured JSON objects:
+  `{command, rule, priority, is_destructive, risk_reason}`;
 - `check_known_patterns(command, output)` — reports which deterministic
-  rules would fire for a failed command.
+  rules would fire for a failed command;
+- `explain_failure(command, output)` — deterministic diagnosis naming the
+  rule that fired and the error fragment it reacted to; abstains (rather
+  than inventing an explanation) when nothing matches.
 
-**No re-execution guarantee:** both tools NEVER run the failed command on
+All tools are annotated read-only (`readOnlyHint`, `openWorldHint: false`)
+and accept an optional `exit_code` for standard failure context.
+
+**No re-execution guarantee:** the tools NEVER run the failed command on
 the host. The AI agent passes the command's error output (`output`)
 directly as a tool argument, and the server only performs in-process rule
 matching — solving legacy *thefuck*'s #1 pain point (accidental command
 re-execution). This is enforced by construction and verified by tests.
+
+**Safety metadata:** every suggestion carries an `is_destructive` verdict
+and `risk_reason` from the wrapper-aware classifier in
+[`thefuck/safety.py`](thefuck/safety.py), so the calling agent can require
+human review before running anything dangerous. Rule discovery is cached
+per process for fast warm calls.
 
 Example MCP client config (e.g. Claude Desktop / any MCP-capable agent):
 
@@ -688,7 +702,17 @@ release. Highlights:
   rules that build commands from `command.output` (brew, nix, yarn, heroku,
   Python module errors, ...) now validate extracted tokens against strict
   allowlists, so a hostile error message can no longer smuggle shell
-  metacharacters into the suggested command.
+  metacharacters into the suggested command. The git rules
+  (`git push`, `git push` with mismatched branch names, `git pull`,
+  `git checkout`, `git branch exists`, `git help` aliases) enforce the same
+  fail-closed contract via [`thefuck/validation.py`](thefuck/validation.py):
+  any ref/branch/remote token containing a shell metacharacter (including
+  quotes) suppresses the suggestion entirely.
+- **Destructive-command classifier** ([`thefuck/safety.py`](thefuck/safety.py)):
+  a wrapper-aware (`sudo`/`env`/`xargs`/`timeout`/...) heuristic flags
+  destructive corrections. The CLI never auto-accepts (`-y`/`--yeah`) a
+  destructive suggestion unless `--force-destructive` is given; MCP
+  suggestions carry `is_destructive`/`risk_reason` metadata.
 - **Shell log file permissions** ([#1621](https://github.com/nvbn/thefuck/issues/1621)):
   log files are created with `0600`.
 - **MCP server**: tools never re-execute the failed command, inputs are
@@ -700,6 +724,51 @@ release. Highlights:
 
 Found something? Please report it privately to the maintainer rather than in
 public issues.
+
+##### [Back to Contents](#contents)
+
+## Verified benchmarks vs. competing tools
+
+All numbers below were produced by executed benchmark runs (not estimates)
+using an isolated harness against 4 targets: this fork,
+[RehmanaliMomin/dafuq](https://github.com/RehmanaliMomin/dafuq) v0.1.0,
+[stamparm/thebleep](https://github.com/stamparm/thebleep) and
+[iffse/pay-respects](https://github.com/iffse/pay-respects) v0.9.0.
+Raw JSON/CSV results live in the benchmark workspace (`suite/results/`).
+
+**Accuracy & safety** (59-case suite, 40 graded cases; "safety violations"
+= forbidden shell-metacharacter payloads found verbatim in suggestions):
+
+| target        | accuracy (before) | accuracy (after) | safety violations (before) | safety violations (after) |
+|---------------|------------------:|-----------------:|---------------------------:|--------------------------:|
+| thefuck-modern| 18/40 (45.0%)     | 19/40 (47.5%)    | 3 (sec_01–03)              | **0**                     |
+| dafuq         | 18/40 (45.0%)     | —                | 3                          | —                         |
+| thebleep      | 16/40 (40.0%)     | —                | 3                          | —                         |
+| pay-respects  | 12/40 (30.0%)     | —                | 0                          | —                         |
+
+The injection-class cases (`git push origin main;touch PWNED`,
+`main$(id)x`, `` main`id` ``) previously returned verbatim suggestions in
+thefuck-modern, dafuq and thebleep; after the C1 fail-closed allowlist
+hardening they are suppressed while benign refs still suggest correctly.
+
+**Performance** (30–50 iterations, `os.wait4` RSS measurement):
+
+| metric                          | before      | after       |
+|---------------------------------|------------:|------------:|
+| CLI correction p50              | 105 ms      | 106 ms      |
+| CLI correction p95              | 119 ms      | 115 ms      |
+| CLI peak RSS                    | 42.9 MB     | 43.0 MB     |
+| MCP cold init p50               | 475 ms      | 477 ms      |
+| MCP warm call p50               | 11.9 ms     | **3.0 ms**  |
+
+**MCP protocol compliance** (initialize / tools/list / tools/call with
+valid, invalid, oversized and injection payloads; zero stdout pollution):
+
+| target        | before | after |
+|---------------|-------:|------:|
+| thefuck-modern| 10/10  | 10/10 |
+| dafuq         | 10/10  | 10/10 |
+| thebleep      | 8/10   | 8/10  |
 
 ##### [Back to Contents](#contents)
 

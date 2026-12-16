@@ -128,6 +128,8 @@ class Settings(dict):
         from_args = {}
         if args.yes:
             from_args['require_confirmation'] = not args.yes
+        if getattr(args, 'force_destructive', False):
+            from_args['force_destructive'] = True
         if args.debug:
             from_args['debug'] = args.debug
         if args.repeat:
