@@ -46,6 +46,7 @@ dependencies = [
     "six",
     "decorator",
     "pyte",
+    "win_unicode_console; sys_platform == 'win32'",
 ]
 
 [project.optional-dependencies]

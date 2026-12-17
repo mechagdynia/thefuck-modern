@@ -1,12 +1,20 @@
-import os
 import msvcrt
-import win_unicode_console
+import os
+
 from .. import const
+
+try:
+    import win_unicode_console
+except ImportError:
+    # win_unicode_console is not needed on Python 3.6+ (Windows console is UTF-8
+    # by default) and may be unavailable on newer Python versions.
+    win_unicode_console = None
 
 
 def init_output():
     import colorama
-    win_unicode_console.enable()
+    if win_unicode_console is not None:
+        win_unicode_console.enable()
     colorama.init()
 
 
