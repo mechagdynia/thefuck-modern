@@ -1,5 +1,9 @@
 # -*- coding: utf-8 -*-
 
+import os
+import shutil
+import sys
+
 import pytest
 import warnings
 from mock import Mock, call, patch
@@ -74,8 +78,16 @@ def get_aliases(mocker):
 @pytest.mark.usefixtures('no_memoize', 'get_aliases')
 def test_get_all_executables():
     all_callables = get_all_executables()
-    assert 'vim' in all_callables
-    assert 'fsck' in all_callables
+    # `vim` and `fsck` are real binaries the test relies on being present
+    # in PATH; they exist on Linux/macOS CI runners but not on
+    # windows-latest, so only assert them where they are installed.
+    if shutil.which('vim'):
+        assert 'vim' in all_callables
+    if shutil.which('fsck'):
+        assert 'fsck' in all_callables
+    # The interpreter's own executable is present on every platform.
+    assert os.path.basename(sys.executable) in all_callables
+    # `fuck` is excluded from the scan as a thefuck entry point.
     assert 'fuck' not in all_callables
 
 
