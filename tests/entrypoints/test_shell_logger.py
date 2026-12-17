@@ -5,6 +5,8 @@ import stat
 
 import pytest
 
+pytest.importorskip('fcntl', reason='POSIX-only module (pty/fcntl logging)')
+
 from thefuck.entrypoints import shell_logger
 
 
